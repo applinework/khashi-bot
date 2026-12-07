@@ -235,16 +235,16 @@ $step_payment = [
 if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1) {
     if ($PaySettingpv == "oncardpv") {
         $step_payment['inline_keyboard'][] = [
-            ['text' => $textbotlang['textbot']['cartToCart'], 'url' => "https://t.me/$usernamecart"],
+            ['text' => $textbotlang['textbot']['cartToCart'], 'url' => "https://t.me/$usernamecart", 'style' => 'success'],
         ];
     } else {
         $step_payment['inline_keyboard'][] = [
-            ['text' => $textbotlang['textbot']['cartToCart'], 'callback_data' => "cart_to_offline"],
+            ['text' => $textbotlang['textbot']['cartToCart'], 'callback_data' => "cart_to_offline", 'style' => 'success'],
         ];
     }
 }
 $step_payment['inline_keyboard'][] = [
-    ['text' => $textbotlang['keyboard']['closeList'], 'callback_data' => "colselist"]
+    ['text' => $textbotlang['keyboard']['closeList'], 'callback_data' => "colselist", 'style' => 'danger']
 ];
 $step_payment = json_encode($step_payment);
 $keyboardhelpadmin = json_encode([
@@ -757,9 +757,9 @@ if ($panelcount > 10) {
         if ($result['type'] == "Manualsale" && empty($manualsellCounts[$result['code_panel']]))
             continue;
         if ($users['step'] == "getusernameinfo") {
-            $temp_row[] = ['text' => $result['name_panel'], 'callback_data' => "locationnotuser_{$result['code_panel']}"];
+            $temp_row[] = ['text' => "🌍 " . $result['name_panel'], 'callback_data' => "locationnotuser_{$result['code_panel']}", 'style' => 'primary'];
         } else {
-            $temp_row[] = ['text' => $result['name_panel'], 'callback_data' => "location_{$result['code_panel']}"];
+            $temp_row[] = ['text' => "🌍 " . $result['name_panel'], 'callback_data' => "location_{$result['code_panel']}", 'style' => 'primary'];
         }
         if (count($temp_row) == 2) {
             $list_marzban_panel_users['inline_keyboard'][] = $temp_row;
@@ -777,11 +777,11 @@ if ($panelcount > 10) {
             continue;
         if ($users['step'] == "getusernameinfo") {
             $list_marzban_panel_users['inline_keyboard'][] = [
-                ['text' => $result['name_panel'], 'callback_data' => "locationnotuser_{$result['code_panel']}"]
+                ['text' => "🌍 " . $result['name_panel'], 'callback_data' => "locationnotuser_{$result['code_panel']}", 'style' => 'primary']
             ];
         } else {
             $list_marzban_panel_users['inline_keyboard'][] = [
-                ['text' => $result['name_panel'], 'callback_data' => "location_{$result['code_panel']}"]
+                ['text' => "🌍 " . $result['name_panel'], 'callback_data' => "location_{$result['code_panel']}", 'style' => 'primary']
             ];
         }
     }
@@ -793,11 +793,11 @@ if ($setting['statusnoteforf'] == "0" && $users['agent'] == "f")
     $statusnote = false;
 if ($statusnote) {
     $list_marzban_panel_users['inline_keyboard'][] = [
-        ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "buyback"],
+        ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "buyback", 'style' => 'danger'],
     ];
 } else {
     $list_marzban_panel_users['inline_keyboard'][] = [
-        ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"],
+        ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser", 'style' => 'danger'],
     ];
 }
 $list_marzban_panel_user = json_encode($list_marzban_panel_users);
@@ -892,15 +892,15 @@ $list_marzban_usertest = json_encode($list_marzban_panel_usertest);
     $json_list_product_list_admin = json_encode($list_product);
 $payment = json_encode([
     'inline_keyboard' => [
-        [['text' => $textbotlang['keyboard']['payAndGetService'], 'callback_data' => "confirmandgetservice"]],
-        [['text' => $textbotlang['keyboard']['registerDiscountCode'], 'callback_data' => "aptdc"]],
-        [['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]]
+        [['text' => $textbotlang['keyboard']['payAndGetService'], 'callback_data' => "confirmandgetservice", 'style' => 'success']],
+        [['text' => $textbotlang['keyboard']['registerDiscountCode'], 'callback_data' => "aptdc", 'style' => 'primary']],
+        [['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser", 'style' => 'danger']]
     ]
 ]);
 $paymentom = json_encode([
     'inline_keyboard' => [
-        [['text' => $textbotlang['keyboard']['payAndGetService'], 'callback_data' => "confirmandgetservice"]],
-        [['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]]
+        [['text' => $textbotlang['keyboard']['payAndGetService'], 'callback_data' => "confirmandgetservice", 'style' => 'success']],
+        [['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser", 'style' => 'danger']]
     ]
 ]);
 $change_product = json_encode([

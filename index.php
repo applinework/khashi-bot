@@ -435,6 +435,16 @@ if ($user['joinchannel'] != "active") {
     }
 }
 if ($text == "/start" || $datain == "start" || $text == "start") {
+    if (($setting['inlinebtnmain'] ?? 'offinline') === 'oninline') {
+        $rmMsg = telegram('sendmessage', [
+            'chat_id' => $from_id,
+            'text' => '✨',
+            'reply_markup' => json_encode(['remove_keyboard' => true]),
+        ]);
+        if (is_array($rmMsg) && !empty($rmMsg['result']['message_id'])) {
+            deletemessage($from_id, $rmMsg['result']['message_id']);
+        }
+    }
     sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, "html");
     update("user", "Processing_value", "0", "id", $from_id);
     update("user", "Processing_value_one", "0", "id", $from_id);

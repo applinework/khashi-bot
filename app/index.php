@@ -2,6 +2,9 @@
 $khashiTitle = 'خشی بوت';
 $khashiSubtitle = 'فروشگاه هوشمند اشتراک VPN — پرداخت کارت به کارت';
 $khashiColor = '#0ea5e9';
+$cardNumber = '';
+$cardOwner = '';
+$botUsername = '';
 try {
     if (is_file(__DIR__ . '/../config.php')) {
         require_once __DIR__ . '/../config.php';
@@ -12,69 +15,572 @@ try {
         if (is_string($t) && trim($t) !== '') $khashiTitle = trim($t);
         if (is_string($s) && trim($s) !== '') $khashiSubtitle = trim($s);
         if (is_string($c) && preg_match('/^#[0-9a-fA-F]{6}$/', $c)) $khashiColor = $c;
+        $cardNumber = (string) (getPaySettingValue('cardnumber', '') ?? '');
+        $cardOwner = (string) (getPaySettingValue('namecard', '') ?? '');
+        $botUsername = ltrim((string) ($usernamebot ?? ''), '@');
     }
 } catch (\Throwable $e) {
     // Fallback to defaults
 }
 $escTitle = htmlspecialchars($khashiTitle, ENT_QUOTES, 'UTF-8');
 $escSubtitle = htmlspecialchars($khashiSubtitle, ENT_QUOTES, 'UTF-8');
-$jsTitle = json_encode($khashiTitle, JSON_UNESCAPED_UNICODE);
+$cfgJson = json_encode([
+    'title' => $khashiTitle,
+    'subtitle' => $khashiSubtitle,
+    'color' => $khashiColor,
+    'cardNumber' => $cardNumber,
+    'cardOwner' => $cardOwner,
+    'botUsername' => $botUsername,
+], JSON_UNESCAPED_UNICODE);
 ?><!DOCTYPE html>
 <html lang="fa" dir="rtl">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title><?= $escTitle ?></title>
-    <script src="./js/telegram-web-app.js"></script>
-    <script type="module" crossorigin src="./assets/index-C-2a0Dur.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/vendor-CIGJ9g2q.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BoHBsj0Z.css">
-    <style>
-      :root {
-        --khashi-accent: <?= $khashiColor ?>;
-        --primary: <?= $khashiColor ?> !important;
-      }
-      .khashi-top-banner {
-        background: linear-gradient(135deg, <?= $khashiColor ?>22, <?= $khashiColor ?>08);
-        border-bottom: 1px solid <?= $khashiColor ?>44;
-        padding: 10px 14px;
-        text-align: center;
-        font-family: Vazir, Tahoma, sans-serif;
-      }
-      .khashi-top-banner strong {
-        display: block;
-        font-size: 15px;
-        color: <?= $khashiColor ?>;
-        margin-bottom: 2px;
-      }
-      .khashi-top-banner span {
-        font-size: 12px;
-        opacity: 0.85;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="khashi-top-banner">
-      <strong>⚡️ <?= $escTitle ?></strong>
-      <span><?= $escSubtitle ?></span>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title><?= $escTitle ?></title>
+  <script src="./js/telegram-web-app.js"></script>
+  <style>
+    @font-face { font-family: 'Vazir'; src: url('./fonts/Vazir-Light.woff2') format('woff2'); font-weight: 300; }
+    @font-face { font-family: 'Vazir'; src: url('./fonts/Vazir-Medium.woff2') format('woff2'); font-weight: 500; }
+    @font-face { font-family: 'Vazir'; src: url('./fonts/Vazir-Bold.woff2') format('woff2'); font-weight: 700; }
+
+    :root {
+      --accent: <?= $khashiColor ?>;
+      --bg: #070b14;
+      --card: rgba(255, 255, 255, 0.055);
+      --card-border: rgba(255, 255, 255, 0.09);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 0 0 86px 0;
+      font-family: 'Vazir', Tahoma, sans-serif;
+      background:
+        radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 42%),
+        radial-gradient(circle at 10% 25%, rgba(139, 92, 246, 0.14), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(7, 11, 20, 0.78);
+      border-bottom: 1px solid var(--card-border);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #6366f1));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 19px; box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .brand p { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+    .pill-badge {
+      font-size: 11px; font-weight: 500; padding: 5px 10px; border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    }
+
+    .container { padding: 16px; max-width: 560px; margin: 0 auto; }
+    .view { display: none; animation: fadeUp 0.22s ease; }
+    .view.active { display: block; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    .wallet-card {
+      position: relative; overflow: hidden; border-radius: 22px; padding: 20px;
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #1e1b4b));
+      box-shadow: 0 14px 36px color-mix(in srgb, var(--accent) 32%, transparent);
+      margin-bottom: 16px;
+    }
+    .wallet-card::after {
+      content: ''; position: absolute; width: 160px; height: 160px; border-radius: 50%;
+      background: rgba(255,255,255,0.12); top: -60px; left: -40px;
+    }
+    .wallet-label { font-size: 12px; opacity: 0.9; }
+    .wallet-amount { font-size: 26px; font-weight: 700; margin: 6px 0 14px; letter-spacing: -0.5px; }
+    .wallet-actions { display: flex; gap: 10px; position: relative; z-index: 2; }
+
+    .btn {
+      border: none; cursor: pointer; font-family: inherit; font-weight: 700;
+      border-radius: 14px; padding: 11px 16px; font-size: 13px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: var(--accent); color: #fff;
+      box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 38%, transparent);
+    }
+    .btn-white { background: rgba(255,255,255,0.95); color: #0f172a; }
+    .btn-glass { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.22); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-block { width: 100%; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .glass-card {
+      background: var(--card); border: 1px solid var(--card-border);
+      border-radius: 18px; padding: 15px; backdrop-filter: blur(12px);
+    }
+    .stat-val { font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+    .stat-lbl { font-size: 11px; color: var(--muted); }
+
+    .section-title { font-size: 14px; font-weight: 700; margin: 18px 0 10px; display: flex; align-items: center; justify-content: space-between; }
+
+    .list-item {
+      background: var(--card); border: 1px solid var(--card-border);
+      border-radius: 16px; padding: 14px; margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      cursor: pointer; transition: border-color 0.15s ease;
+    }
+    .list-item:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    .item-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .item-sub { font-size: 11.5px; color: var(--muted); }
+
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .badge-active { background: rgba(16,185,129,0.16); color: #34d399; }
+    .badge-expired { background: rgba(239,68,68,0.16); color: #f87171; }
+    .badge-accent { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+
+    .bank-card {
+      border-radius: 20px; padding: 22px 20px; margin-bottom: 16px;
+      background: linear-gradient(135deg, #1e293b, #0f172a 65%, color-mix(in srgb, var(--accent) 35%, #0f172a));
+      border: 1px solid rgba(255,255,255,0.12);
+      box-shadow: 0 16px 36px rgba(0,0,0,0.45);
+    }
+    .card-num {
+      font-size: 20px; font-weight: 700; letter-spacing: 2.5px;
+      direction: ltr; text-align: center; margin: 18px 0 14px;
+      font-family: ui-monospace, monospace;
+    }
+
+    .progress-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 10px 0; }
+    .progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #34d399); transition: width 0.3s ease; }
+
+    .code-box {
+      background: rgba(0,0,0,0.38); border: 1px solid var(--card-border);
+      border-radius: 12px; padding: 10px 12px; font-size: 11px;
+      direction: ltr; text-align: left; word-break: break-all;
+      font-family: ui-monospace, monospace; color: #cbd5e1; margin: 8px 0;
+    }
+
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: rgba(10, 15, 28, 0.92); backdrop-filter: blur(18px);
+      border-top: 1px solid var(--card-border);
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--muted); font-family: inherit;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 500; padding: 6px 4px; cursor: pointer;
+    }
+    .nav-btn .ico { font-size: 19px; transition: transform 0.15s ease; }
+    .nav-btn.active { color: var(--accent); font-weight: 700; }
+    .nav-btn.active .ico { transform: translateY(-2px); }
+
+    .toast {
+      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #1e293b; color: #fff; padding: 10px 18px; border-radius: 14px;
+      font-size: 12.5px; font-weight: 700; opacity: 0; pointer-events: none;
+      border: 1px solid rgba(255,255,255,0.14); transition: all 0.22s ease; z-index: 60;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .loader { text-align: center; padding: 40px 16px; color: var(--muted); font-size: 13px; }
+    .empty { text-align: center; padding: 34px 16px; color: var(--muted); font-size: 13px; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(6px);
+      display: none; align-items: flex-end; justify-content: center; z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-sheet {
+      width: 100%; max-width: 560px; max-height: 85vh; overflow-y: auto;
+      background: #0f172a; border-top: 1px solid var(--card-border);
+      border-radius: 24px 24px 0 0; padding: 20px 16px 28px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">⚡️</div>
+      <div>
+        <h1><?= $escTitle ?></h1>
+        <p><?= $escSubtitle ?></p>
+      </div>
     </div>
-    <div id="root"></div>
-    <script>
-      (function () {
-        const brand = <?= $jsTitle ?>;
-        const replaceText = (root) => {
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-          let node;
-          while ((node = walker.nextNode())) {
-            if (/mirza|میرزا/i.test(node.nodeValue)) {
-              node.nodeValue = node.nodeValue.replace(/mirza\s*bot|mirza\s*web\s*app|mirza/gi, brand).replace(/میرزا\s*بات|میرزا/g, brand);
-            }
-          }
-        };
-        const obs = new MutationObserver(() => replaceText(document.body));
-        obs.observe(document.body, { childList: true, subtree: true });
-        window.addEventListener('load', () => replaceText(document.body));
-      })();
-    </script>
-  </body>
+    <span class="pill-badge" id="userRoleBadge">خوش آمدید</span>
+  </header>
+
+  <main class="container">
+    <div id="authLoader" class="loader">⏳ در حال اتصال امن به <?= $escTitle ?>...</div>
+
+    <!-- HOME -->
+    <section id="view-home" class="view">
+      <div class="wallet-card">
+        <div class="wallet-label">موجودی کیف پول شما</div>
+        <div class="wallet-amount" id="balanceText">۰ تومان</div>
+        <div class="wallet-actions">
+          <button class="btn btn-white" style="flex:1" onclick="switchTab('card')">💳 شارژ کارت به کارت</button>
+          <button class="btn btn-glass" style="flex:1" onclick="switchTab('buy')">🛒 خرید اشتراک</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="glass-card">
+          <div class="stat-val" id="statOrders">0</div>
+          <div class="stat-lbl">📦 کل سرویس‌ها</div>
+        </div>
+        <div class="glass-card">
+          <div class="stat-val" id="statPayments">0</div>
+          <div class="stat-lbl">💳 پرداخت‌های موفق</div>
+        </div>
+        <div class="glass-card">
+          <div class="stat-val" id="statAffiliates">0</div>
+          <div class="stat-lbl">🤝 زیرمجموعه‌ها</div>
+        </div>
+        <div class="glass-card">
+          <div class="stat-val" id="statJoin" style="font-size:15px">—</div>
+          <div class="stat-lbl">📅 تاریخ عضویت</div>
+        </div>
+      </div>
+
+      <div class="section-title"><span>⚡️ دسترسی سریع</span></div>
+      <div class="list-item" onclick="switchTab('services')">
+        <div>
+          <div class="item-title">📦 مدیریت سرویس‌های من</div>
+          <div class="item-sub">مشاهده حجم باقی‌مانده، لینک سابسکریپشن و کانفیگ‌ها</div>
+        </div>
+        <span class="badge badge-accent">مشاهده</span>
+      </div>
+      <div class="list-item" onclick="switchTab('buy')">
+        <div>
+          <div class="item-title">🚀 خرید اشتراک پرسرعت</div>
+          <div class="item-sub">انتخاب لوکیشن، پلن و تحویل آنی و خودکار</div>
+        </div>
+        <span class="badge badge-active">خرید</span>
+      </div>
+    </section>
+
+    <!-- BUY -->
+    <section id="view-buy" class="view">
+      <div class="section-title">
+        <span>🌍 انتخاب سرور و خرید اشتراک</span>
+        <button id="btnBackCountries" class="btn btn-glass" style="display:none;padding:6px 12px;font-size:11px" onclick="loadCountries()">🔙 تغییر سرور</button>
+      </div>
+      <div id="buyContent"><div class="loader">در حال بارگذاری سرورها...</div></div>
+    </section>
+
+    <!-- SERVICES -->
+    <section id="view-services" class="view">
+      <div class="section-title">
+        <span>📦 سرویس‌های فعال و خریداری‌شده</span>
+        <button class="btn btn-glass" style="padding:6px 12px;font-size:11px" onclick="loadServices()">🔄 بروزرسانی</button>
+      </div>
+      <div id="servicesList"><div class="loader">در حال بارگذاری سرویس‌ها...</div></div>
+    </section>
+
+    <!-- CARD TO CARD -->
+    <section id="view-card" class="view">
+      <div class="section-title"><span>💳 افزایش موجودی (کارت به کارت)</span></div>
+      <div class="bank-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.85">
+          <span>کارت بانکی <?= $escTitle ?></span>
+          <span>💳 شتاب</span>
+        </div>
+        <div class="card-num" id="cardNumberDisplay">---- ---- ---- ----</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px">
+          <span style="opacity:.75">به نام:</span>
+          <strong id="cardOwnerDisplay">—</strong>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" style="margin-bottom:12px" onclick="copyCard()">📋 کپی شماره کارت</button>
+      <div class="glass-card" style="font-size:12.5px;line-height:1.9;color:var(--muted);margin-bottom:14px">
+        <strong style="color:var(--text);display:block;margin-bottom:6px">📌 راهنمای شارژ سریع:</strong>
+        ۱. شماره کارت بالا را کپی کرده و مبلغ دلخواه را کارت‌به‌کارت کنید.<br/>
+        ۲. روی دکمه زیر بزنید و در ربات از بخش «💳 کیف پول و شارژ ← ➕ افزایش موجودی ← کارت به کارت» تصویر رسید را ارسال کنید.<br/>
+        ۳. پس از تایید، موجودی شما فوراً شارژ می‌شود.
+      </div>
+      <button class="btn btn-success btn-block" onclick="openBotForReceipt()">📤 ارسال رسید در ربات</button>
+    </section>
+  </main>
+
+  <!-- Service Detail Modal -->
+  <div id="serviceModal" class="modal-bg" onclick="if(event.target===this)closeModal()">
+    <div class="modal-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <strong id="modalTitle" style="font-size:15px">جزئیات سرویس</strong>
+        <button class="btn btn-glass" style="padding:6px 12px;font-size:12px" onclick="closeModal()">✖️</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico">🏠</span><span>خانه</span></button>
+    <button class="nav-btn" data-tab="buy" onclick="switchTab('buy')"><span class="ico">🛒</span><span>خرید</span></button>
+    <button class="nav-btn" data-tab="services" onclick="switchTab('services')"><span class="ico">📦</span><span>سرویس‌ها</span></button>
+    <button class="nav-btn" data-tab="card" onclick="switchTab('card')"><span class="ico">💳</span><span>کارت‌به‌کارت</span></button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const CFG = <?= $cfgJson ?>;
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    let AUTH_TOKEN = null;
+    let SELECTED_COUNTRY = null;
+
+    function fmtNum(n) { return Number(n || 0).toLocaleString('fa-IR'); }
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2400);
+    }
+    function copyText(txt, label) {
+      if (!txt) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => toast(label || '✅ کپی شد!'));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+        toast(label || '✅ کپی شد!');
+      }
+    }
+
+    // Format card info
+    const cleanCard = (CFG.cardNumber || '').replace(/\D/g, '');
+    document.getElementById('cardNumberDisplay').textContent =
+      cleanCard ? cleanCard.replace(/(.{4})/g, '$1 ').trim() : 'شماره کارت تنظیم نشده';
+    document.getElementById('cardOwnerDisplay').textContent = CFG.cardOwner || 'تنظیم نشده';
+    function copyCard() { copyText(cleanCard || CFG.cardNumber, '✅ شماره کارت کپی شد!'); }
+    function openBotForReceipt() {
+      if (tg) { tg.close(); }
+      else if (CFG.botUsername) { window.location.href = 'https://t.me/' + CFG.botUsername; }
+    }
+
+    async function api(action, params = {}, method = 'GET', body = null) {
+      const url = new URL('../api/miniapp.php', window.location.href);
+      url.searchParams.set('actions', action);
+      Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+      const opts = { method, headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN } };
+      if (body) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify({ actions: action, ...body });
+      }
+      const res = await fetch(url.toString(), opts);
+      return await res.json();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('view-' + tab).classList.add('active');
+      if (tab === 'buy' && AUTH_TOKEN) loadCountries();
+      if (tab === 'services' && AUTH_TOKEN) loadServices();
+    }
+
+    async function initApp() {
+      try {
+        const initData = tg ? tg.initData : '';
+        if (!initData) {
+          document.getElementById('authLoader').innerHTML =
+            '⚠️ لطفاً این مینی‌اپ را از داخل ربات تلگرام <b>' + CFG.title + '</b> باز کنید.';
+          return;
+        }
+        const vRes = await fetch('../api/verify.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ initData })
+        });
+        const vJson = await vRes.json();
+        if (!vJson.status || !vJson.token) {
+          document.getElementById('authLoader').innerHTML = '⛔️ خطا در احراز هویت: ' + (vJson.msg || 'ابتدا در ربات /start بزنید.');
+          return;
+        }
+        AUTH_TOKEN = vJson.token;
+        document.getElementById('authLoader').style.display = 'none';
+        switchTab('home');
+        loadUserInfo();
+      } catch (e) {
+        document.getElementById('authLoader').innerHTML = '⛔️ خطا در اتصال به سرور.';
+      }
+    }
+
+    async function loadUserInfo() {
+      const res = await api('user_info');
+      if (res && res.status && res.obj) {
+        const u = res.obj;
+        document.getElementById('balanceText').textContent = fmtNum(u.balance) + ' تومان';
+        document.getElementById('statOrders').textContent = fmtNum(u.count_order);
+        document.getElementById('statPayments').textContent = fmtNum(u.count_payment);
+        document.getElementById('statAffiliates').textContent = fmtNum(u.affiliatescount);
+        document.getElementById('statJoin').textContent = u.time_join || '—';
+        document.getElementById('userRoleBadge').textContent = u.group_type || 'کاربر';
+      }
+    }
+
+    async function loadCountries() {
+      SELECTED_COUNTRY = null;
+      document.getElementById('btnBackCountries').style.display = 'none';
+      const box = document.getElementById('buyContent');
+      box.innerHTML = '<div class="loader">⏳ در حال دریافت لیست سرورها...</div>';
+      const res = await api('countries');
+      if (!res || !res.status || !res.obj || !res.obj.length) {
+        box.innerHTML = '<div class="empty">هیچ سرور فعالی برای خرید موجود نیست.</div>';
+        return;
+      }
+      box.innerHTML = res.obj.map(c => `
+        <div class="list-item" onclick="loadProducts('${c.id}', '${c.name.replace(/'/g, "\\'")}')">
+          <div>
+            <div class="item-title">🌍 ${c.name}</div>
+            <div class="item-sub">انتخاب این لوکیشن و مشاهده پلن‌ها</div>
+          </div>
+          <span class="badge badge-accent">انتخاب ◀️</span>
+        </div>
+      `).join('');
+    }
+
+    async function loadProducts(countryId, countryName) {
+      SELECTED_COUNTRY = countryId;
+      document.getElementById('btnBackCountries').style.display = 'inline-flex';
+      const box = document.getElementById('buyContent');
+      box.innerHTML = '<div class="loader">⏳ در حال دریافت اشتراک‌های ' + countryName + '...</div>';
+      const res = await api('services', { country_id: countryId, category_id: 0, time_range_day: 0 });
+      if (!res || !res.status || !res.obj || !res.obj.length) {
+        box.innerHTML = '<div class="empty">برای این سرور محصولی ثبت نشده است.</div>';
+        return;
+      }
+      box.innerHTML = res.obj.map(p => `
+        <div class="glass-card" style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong style="font-size:15px">💎 ${p.name}</strong>
+            <span class="badge badge-active">${fmtNum(p.price)} تومان</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:12px;display:flex;gap:14px">
+            <span>📦 حجم: ${Number(p.traffic_gb) === 0 ? 'نامحدود' : p.traffic_gb + ' گیگ'}</span>
+            <span>⏳ مدت: ${Number(p.time_days) === 0 ? 'نامحدود' : p.time_days + ' روز'}</span>
+          </div>
+          ${p.description ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:12px">${p.description}</div>` : ''}
+          <button class="btn btn-primary btn-block" onclick="buyPlan('${countryId}', '${p.id}', '${p.name.replace(/'/g, "\\'")}', ${p.price})">
+            🛒 خرید فوری از کیف پول
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function buyPlan(countryId, serviceId, name, price) {
+      if (!confirm(`آیا از خرید اشتراک «${name}» به مبلغ ${fmtNum(price)} تومان مطمئن هستید؟`)) return;
+      toast('⏳ در حال ساخت سرویس...');
+      const res = await api('purchase', {}, 'POST', { country_id: countryId, service_id: serviceId });
+      if (res && (res.success || res.status)) {
+        toast('✅ اشتراک با موفقیت ساخته شد!');
+        loadUserInfo();
+        switchTab('services');
+      } else {
+        toast('⛔️ ' + (res && (res.msg || res.message) ? (res.msg || res.message) : 'موجودی کافی نیست یا خطا رخ داد.'));
+      }
+    }
+
+    async function loadServices() {
+      const box = document.getElementById('servicesList');
+      box.innerHTML = '<div class="loader">⏳ در حال دریافت سرویس‌های شما...</div>';
+      const res = await api('invoices', { page: 1, limit: 10 });
+      if (!res || !res.status || !res.obj || !res.obj.length) {
+        box.innerHTML = '<div class="empty">هنوز سرویسی خریداری نکرده‌اید.</div>';
+        return;
+      }
+      box.innerHTML = res.obj.map(s => {
+        const isActive = (s.status || '').toLowerCase() === 'active';
+        return `
+          <div class="list-item" onclick="openServiceDetail('${s.username}')">
+            <div>
+              <div class="item-title">👤 ${s.username}</div>
+              <div class="item-sub">انقضا: ${s.expire || '—'} ${s.note ? ' | ' + s.note : ''}</div>
+            </div>
+            <span class="badge ${isActive ? 'badge-active' : 'badge-expired'}">${isActive ? 'فعال' : (s.status || 'نامشخص')}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function openServiceDetail(username) {
+      document.getElementById('serviceModal').classList.add('open');
+      document.getElementById('modalTitle').textContent = '👤 ' + username;
+      const body = document.getElementById('modalBody');
+      body.innerHTML = '<div class="loader">⏳ در حال دریافت اطلاعات زنده سرویس...</div>';
+      const res = await api('service', { username });
+      if (!res || !res.status || !res.obj) {
+        body.innerHTML = '<div class="empty">اطلاعات این سرویس در دسترس نیست.</div>';
+        return;
+      }
+      const d = res.obj;
+      const total = Number(d.data_limit || 0);
+      const used = Number(d.used_traffic || 0);
+      const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
+      const configs = Array.isArray(d.config) ? d.config : [];
+      const subItem = configs.find(c => c.type === 'link');
+      const rawConfigs = configs.filter(c => c.type !== 'link');
+
+      let html = `
+        <div class="glass-card" style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px">
+            <span>حجم مصرف‌شده: <b>${used.toFixed(2)} GB</b></span>
+            <span>کل حجم: <b>${total > 0 ? total.toFixed(1) + ' GB' : 'نامحدود'}</b></span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+          <div style="font-size:12px;color:var(--muted)">⏳ تاریخ انقضا: <b>${d.expire || 'نامحدود'}</b></div>
+        </div>
+      `;
+      if (subItem && subItem.value) {
+        html += `
+          <div style="font-size:13px;font-weight:700;margin-bottom:6px">🔗 لینک سابسکریپشن:</div>
+          <div class="code-box">${subItem.value}</div>
+          <button class="btn btn-primary btn-block" style="margin-bottom:14px" onclick="copyText('${subItem.value.replace(/'/g, "\\'")}', '✅ لینک سابسکریپشن کپی شد!')">
+            📋 کپی لینک سابسکریپشن
+          </button>
+        `;
+      }
+      if (rawConfigs.length) {
+        html += `<div style="font-size:13px;font-weight:700;margin-bottom:6px">🔑 کانفیگ‌ها (${rawConfigs.length}):</div>`;
+        rawConfigs.forEach((c, idx) => {
+          const val = String(c.value || '');
+          html += `
+            <div class="code-box">${val.slice(0, 120)}${val.length > 120 ? '...' : ''}</div>
+            <button class="btn btn-glass btn-block" style="margin-bottom:10px;font-size:12px" onclick="copyText('${val.replace(/'/g, "\\'")}', '✅ کانفیگ #${idx+1} کپی شد!')">
+              📋 کپی کانفیگ #${idx + 1}
+            </button>
+          `;
+        });
+      }
+      body.innerHTML = html;
+    }
+
+    function closeModal() { document.getElementById('serviceModal').classList.remove('open'); }
+    initApp();
+  </script>
+</body>
 </html>
