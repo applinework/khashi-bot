@@ -65,6 +65,9 @@ $settingValues = [
     'api_token' => '',
     'alert_balance' => '0',
     'balance_value_alert' => '10000',
+    'sms_autoverify_enabled' => '1',
+    'sms_invoice_expire_min' => '15',
+    'sms_webhook_secret' => bin2hex(random_bytes(16)),
 ];
 
 $payValues = [
