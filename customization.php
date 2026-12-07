@@ -1,0 +1,1255 @@
+<?php
+/**
+ * Khashi Bot (خشی بوت) — Full In-Bot Customization Studio
+ * Manages main menu layout, button styles, visibility, custom buttons,
+ * inline/reply mode switching, and categorized bot text editing.
+ */
+
+if (!function_exists('khashiDefaultKeyboardLayout')) {
+    function khashiDefaultKeyboardLayout(): array
+    {
+        return [
+            [['text' => 'text_sell', 'style' => 'primary'], ['text' => 'text_extend', 'style' => 'success']],
+            [['text' => 'text_Purchased_services'], ['text' => 'accountwallet']],
+            [['text' => 'text_usertest'], ['text' => 'text_Tariff_list']],
+            [['text' => 'text_affiliates'], ['text' => 'text_wheel_luck']],
+            [['text' => 'text_help'], ['text' => 'text_support']],
+            [['text' => 'text_agentpanel'], ['text' => 'text_requestagent']],
+        ];
+    }
+}
+
+if (!function_exists('khashiDefaultKeyboardJson')) {
+    function khashiDefaultKeyboardJson(): string
+    {
+        return json_encode(['keyboard' => khashiDefaultKeyboardLayout()], JSON_UNESCAPED_UNICODE);
+    }
+}
+
+if (!function_exists('khashiBuiltinButtonsMeta')) {
+    function khashiBuiltinButtonsMeta(array $textbotlang): array
+    {
+        return [
+            'text_sell' => ['label' => $textbotlang['textbot']['sell'] ?? 'خرید اشتراک', 'text_key' => 'textbot.sell'],
+            'text_extend' => ['label' => $textbotlang['textbot']['extend'] ?? 'تمدید سرویس', 'text_key' => 'textbot.extend'],
+            'text_Purchased_services' => ['label' => $textbotlang['textbot']['purchasedServices'] ?? 'سرویس‌های من', 'text_key' => 'textbot.purchasedServices'],
+            'accountwallet' => ['label' => $textbotlang['textbot']['accountWallet'] ?? 'کیف پول و شارژ', 'text_key' => 'textbot.accountWallet'],
+            'text_usertest' => ['label' => $textbotlang['textbot']['userTest'] ?? 'اکانت تست', 'text_key' => 'textbot.userTest'],
+            'text_Tariff_list' => ['label' => $textbotlang['textbot']['tariffList'] ?? 'تعرفه‌ها', 'text_key' => 'textbot.tariffList'],
+            'text_affiliates' => ['label' => $textbotlang['textbot']['affiliates'] ?? 'زیرمجموعه‌گیری', 'text_key' => 'textbot.affiliates'],
+            'text_wheel_luck' => ['label' => $textbotlang['textbot']['wheelLuck'] ?? 'گردونه شانس', 'text_key' => 'textbot.wheelLuck'],
+            'text_help' => ['label' => $textbotlang['textbot']['help'] ?? 'آموزش اتصال', 'text_key' => 'textbot.help'],
+            'text_support' => ['label' => $textbotlang['textbot']['support'] ?? 'پشتیبانی', 'text_key' => 'textbot.support'],
+            'text_agentpanel' => ['label' => $textbotlang['textbot']['agentPanel'] ?? 'پنل نمایندگی', 'text_key' => 'textbot.agentPanel'],
+            'text_requestagent' => ['label' => $textbotlang['textbot']['requestAgent'] ?? 'درخواست نمایندگی', 'text_key' => 'textbot.requestAgent'],
+        ];
+    }
+}
+
+if (!function_exists('khashiGetCustomButtons')) {
+    function khashiGetCustomButtons(): array
+    {
+        $raw = config_get('setting', 'custom_buttons');
+        if (!$raw) {
+            return [];
+        }
+        $decoded = json_decode((string) $raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+}
+
+if (!function_exists('khashiSaveCustomButtons')) {
+    function khashiSaveCustomButtons(array $buttons): void
+    {
+        config_set('setting', 'custom_buttons', empty($buttons) ? null : json_encode($buttons, JSON_UNESCAPED_UNICODE));
+    }
+}
+
+if (!function_exists('khashiGetKeyboardRows')) {
+    function khashiGetKeyboardRows(): array
+    {
+        $raw = config_get('setting', 'keyboardmain');
+        $decoded = $raw ? json_decode((string) $raw, true) : null;
+        if (!is_array($decoded) || !isset($decoded['keyboard']) || !is_array($decoded['keyboard']) || empty($decoded['keyboard'])) {
+            return khashiDefaultKeyboardLayout();
+        }
+        return array_values(array_filter(array_map(function ($row) {
+            if (!is_array($row)) {
+                return [];
+            }
+            return array_values(array_filter($row, fn($btn) => is_array($btn) && !empty($btn['text'])));
+        }, $decoded['keyboard']), fn($row) => !empty($row)));
+    }
+}
+
+if (!function_exists('khashiSaveKeyboardRows')) {
+    function khashiSaveKeyboardRows(array $rows): void
+    {
+        $clean = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $cleanRow = [];
+            foreach ($row as $btn) {
+                if (!is_array($btn) || empty($btn['text'])) {
+                    continue;
+                }
+                $item = ['text' => (string) $btn['text']];
+                if (!empty($btn['style']) && in_array($btn['style'], ['primary', 'success', 'danger'], true)) {
+                    $item['style'] = $btn['style'];
+                }
+                if (!empty($btn['icon_custom_emoji_id']) && ctype_digit((string) $btn['icon_custom_emoji_id'])) {
+                    $item['icon_custom_emoji_id'] = (string) $btn['icon_custom_emoji_id'];
+                }
+                $cleanRow[] = $item;
+            }
+            if (!empty($cleanRow)) {
+                $clean[] = $cleanRow;
+            }
+        }
+        if (empty($clean)) {
+            $clean = khashiDefaultKeyboardLayout();
+        }
+        config_set('setting', 'keyboardmain', json_encode(['keyboard' => $clean], JSON_UNESCAPED_UNICODE));
+    }
+}
+
+if (!function_exists('khashiResolveButtonLabel')) {
+    function khashiResolveButtonLabel(string $btnKey, array $textbotlang, array $customButtons = null): string
+    {
+        $builtins = khashiBuiltinButtonsMeta($textbotlang);
+        if (isset($builtins[$btnKey])) {
+            return $builtins[$btnKey]['label'];
+        }
+        if ($customButtons === null) {
+            $customButtons = khashiGetCustomButtons();
+        }
+        if (isset($customButtons[$btnKey]['label'])) {
+            return (string) $customButtons[$btnKey]['label'];
+        }
+        return $btnKey;
+    }
+}
+
+if (!function_exists('khashiStyleBadge')) {
+    function khashiStyleBadge(?string $style): string
+    {
+        return match ($style) {
+            'primary' => '🔵',
+            'success' => '🟢',
+            'danger' => '🔴',
+            default => '⚪️',
+        };
+    }
+}
+
+if (!function_exists('khashiBuiltinPremiumEmojiPack')) {
+    /**
+     * Built-in Telegram Premium custom emoji library so even non-Premium admins
+     * can pick animated/premium icons for any button with 1 tap.
+     */
+    function khashiBuiltinPremiumEmojiPack(): array
+    {
+        return [
+            ['id' => '5368324170671202286', 'emoji' => '👍', 'name' => 'تایید / ویژه', 'for' => ''],
+            ['id' => '5445284980978621387', 'emoji' => '🚀', 'name' => 'خرید اشتراک / موشک', 'for' => 'text_sell'],
+            ['id' => '5375296873982604963', 'emoji' => '♻️', 'name' => 'تمدید سرویس', 'for' => 'text_extend'],
+            ['id' => '5433653135799228968', 'emoji' => '📦', 'name' => 'سرویس‌های من', 'for' => 'text_Purchased_services'],
+            ['id' => '5409048419211682843', 'emoji' => '💳', 'name' => 'کیف پول و شارژ', 'for' => 'accountwallet'],
+            ['id' => '5386367538735104399', 'emoji' => '⚡️', 'name' => 'اکانت تست / سرعت', 'for' => 'text_usertest'],
+            ['id' => '5427009714745517609', 'emoji' => '💎', 'name' => 'تعرفه‌ها / الماس', 'for' => 'text_Tariff_list'],
+            ['id' => '5372981976804366741', 'emoji' => '🤝', 'name' => 'زیرمجموعه‌گیری', 'for' => 'text_affiliates'],
+            ['id' => '5424972470023104089', 'emoji' => '🎁', 'name' => 'گردونه / هدیه', 'for' => 'text_wheel_luck'],
+            ['id' => '5334882760735598374', 'emoji' => '📖', 'name' => 'آموزش اتصال', 'for' => 'text_help'],
+            ['id' => '5465665476971471368', 'emoji' => '💬', 'name' => 'پشتیبانی آنلاین', 'for' => 'text_support'],
+            ['id' => '5373012449597335010', 'emoji' => '👑', 'name' => 'پنل نمایندگی', 'for' => 'text_agentpanel'],
+            ['id' => '5334544901428229844', 'emoji' => '📝', 'name' => 'درخواست نمایندگی', 'for' => 'text_requestagent'],
+            ['id' => '5424818078833715060', 'emoji' => '🔥', 'name' => 'آتش / پیشنهاد ویژه', 'for' => ''],
+            ['id' => '5438496463044752972', 'emoji' => '⭐️', 'name' => 'ستاره / VIP', 'for' => ''],
+            ['id' => '5416117059207572332', 'emoji' => '🛡', 'name' => 'سپر / امنیت', 'for' => ''],
+            ['id' => '5427168083074628963', 'emoji' => '🔗', 'name' => 'لینک / کانال', 'for' => ''],
+            ['id' => '5206607081334906820', 'emoji' => '✅', 'name' => 'تیک سبز', 'for' => ''],
+        ];
+    }
+}
+
+if (!function_exists('khashiGetImportedEmojis')) {
+    function khashiGetImportedEmojis(): array
+    {
+        $raw = config_get('setting', 'custom_emoji_pack');
+        if (!$raw) {
+            return [];
+        }
+        $decoded = json_decode((string) $raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+}
+
+if (!function_exists('khashiSaveImportedEmojis')) {
+    function khashiSaveImportedEmojis(array $items): void
+    {
+        config_set('setting', 'custom_emoji_pack', empty($items) ? null : json_encode(array_values($items), JSON_UNESCAPED_UNICODE));
+    }
+}
+
+if (!function_exists('khashiAllPremiumEmojis')) {
+    function khashiAllPremiumEmojis(): array
+    {
+        $merged = [];
+        $seen = [];
+        foreach (array_merge(khashiGetImportedEmojis(), khashiBuiltinPremiumEmojiPack()) as $it) {
+            $id = (string) ($it['id'] ?? '');
+            if ($id === '' || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $merged[] = $it;
+        }
+        return $merged;
+    }
+}
+
+if (!function_exists('khashiImportEmojiPackFromTelegram')) {
+    /**
+     * Fetches a Telegram custom emoji pack by link or short name using getStickerSet
+     * so even non-Premium admins can import any Telegram emoji pack automatically.
+     */
+    function khashiImportEmojiPackFromTelegram(string $input): array
+    {
+        $packName = trim($input);
+        if (preg_match('#(?:t\.me|telegram\.me)/(?:addemoji|addstickers)/([a-zA-Z0-9_]+)#i', $packName, $m)) {
+            $packName = $m[1];
+        }
+        $packName = preg_replace('/[^a-zA-Z0-9_]/', '', $packName);
+        if ($packName === '') {
+            return ['ok' => false, 'error' => 'نام یا لینک پک ایموجی نامعتبر است.'];
+        }
+        $res = telegram('getStickerSet', ['name' => $packName]);
+        if (!is_array($res) || empty($res['ok']) || empty($res['result']['stickers'])) {
+            return ['ok' => false, 'error' => 'پک ایموجی پیدا نشد! مطمئن شوید لینک یا نام پک درست است (مثال: <code>https://t.me/addemoji/PackName</code>).'];
+        }
+        $title = (string) ($res['result']['title'] ?? $packName);
+        $imported = [];
+        foreach ($res['result']['stickers'] as $st) {
+            $cid = (string) ($st['custom_emoji_id'] ?? '');
+            if ($cid === '') {
+                continue;
+            }
+            $em = (string) ($st['emoji'] ?? '✨');
+            $imported[] = [
+                'id' => $cid,
+                'emoji' => $em,
+                'name' => "{$em} ({$packName})",
+                'for' => '',
+            ];
+            if (count($imported) >= 60) {
+                break;
+            }
+        }
+        if (empty($imported)) {
+            return ['ok' => false, 'error' => 'این پک فقط استیکر معمولی دارد و ایموجی پریمیوم (Custom Emoji) نیست.'];
+        }
+        // Merge with existing imported emojis (newest first, max 120)
+        $existing = khashiGetImportedEmojis();
+        $byId = [];
+        foreach (array_merge($imported, $existing) as $item) {
+            if (!empty($item['id']) && !isset($byId[$item['id']])) {
+                $byId[$item['id']] = $item;
+            }
+        }
+        khashiSaveImportedEmojis(array_slice(array_values($byId), 0, 120));
+        return ['ok' => true, 'title' => $title, 'count' => count($imported)];
+    }
+}
+
+if (!function_exists('khashiStudioEmojiHubView')) {
+    function khashiStudioEmojiHubView(): array
+    {
+        $builtinCount = count(khashiBuiltinPremiumEmojiPack());
+        $importedCount = count(khashiGetImportedEmojis());
+        $kb = json_encode([
+            'inline_keyboard' => [
+                [['text' => '⚡️ اعمال خودکار پک پریمیوم روی همه دکمه‌ها', 'callback_data' => 'ks_emoji_apply_all']],
+                [['text' => '📥 ایمپورت خودکار پک از تلگرام (t.me/addemoji)', 'callback_data' => 'ks_emoji_import']],
+                [['text' => '🗑 حذف آیکون پریمیوم همه دکمه‌ها', 'callback_data' => 'ks_emoji_clear_all']],
+                [['text' => '🧩 انتخاب آیکون برای تک‌تک دکمه‌ها', 'callback_data' => 'ks_layout']],
+                [['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home']],
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+
+        $text = "✨ <b>مدیریت پک ایموجی پریمیوم خشی بوت</b>\n\n"
+            . "حتی اگر اکانت شما <b>تلگرام پریمیوم نباشد</b>، می‌توانید از پک آماده داخلی استفاده کنید یا لینک هر پک ایموجی تلگرام (<code>t.me/addemoji/...</code>) را بدهید تا ربات خودکار همه ایموجی‌های آن را استخراج کند!\n\n"
+            . "▫️ <b>ایموجی‌های آماده داخلی:</b> {$builtinCount} آیکون\n"
+            . "▫️ <b>ایموجی‌های ایمپورت‌شده توسط شما:</b> {$importedCount} آیکون\n\n"
+            . "ℹ️ <i>اگر ربات شما دسترسی نمایش ایموجی پریمیوم (مالک پریمیوم یا یوزرنیم Fragment) داشته باشد، آیکون‌ها متحرک نمایش داده می‌شوند و در غیر این صورت بدون خطا به ایموجی معمولی برمی‌گردند.</i>";
+        return [$text, $kb];
+    }
+}
+
+if (!function_exists('khashiStudioEmojiPickerView')) {
+    function khashiStudioEmojiPickerView(int $rIdx, int $cIdx, int $page, array $textbotlang): array
+    {
+        $rows = khashiGetKeyboardRows();
+        if (!isset($rows[$rIdx][$cIdx])) {
+            return khashiStudioLayoutView($textbotlang);
+        }
+        $btn = $rows[$rIdx][$cIdx];
+        $label = khashiResolveButtonLabel((string) $btn['text'], $textbotlang);
+        $currentIcon = (string) ($btn['icon_custom_emoji_id'] ?? '');
+
+        $all = khashiAllPremiumEmojis();
+        $perPage = 15;
+        $totalPages = max(1, (int) ceil(count($all) / $perPage));
+        $page = max(0, min($page, $totalPages - 1));
+        $slice = array_slice($all, $page * $perPage, $perPage);
+
+        $kb = ['inline_keyboard' => []];
+        $buf = [];
+        foreach ($slice as $em) {
+            $isSel = ($currentIcon !== '' && $currentIcon === (string) $em['id']);
+            $item = [
+                'text' => ($isSel ? '✅ ' : '') . ($em['emoji'] ?? '✨'),
+                'callback_data' => "ks_eset:{$rIdx}:{$cIdx}:{$em['id']}",
+                'icon_custom_emoji_id' => (string) $em['id'],
+            ];
+            $buf[] = $item;
+            if (count($buf) === 3) {
+                $kb['inline_keyboard'][] = $buf;
+                $buf = [];
+            }
+        }
+        if (!empty($buf)) {
+            $kb['inline_keyboard'][] = $buf;
+        }
+
+        $nav = [];
+        if ($page > 0) {
+            $nav[] = ['text' => '◀️ صفحه قبل', 'callback_data' => "ks_epick:{$rIdx}:{$cIdx}:" . ($page - 1)];
+        }
+        if ($page < $totalPages - 1) {
+            $nav[] = ['text' => 'صفحه بعد ▶️', 'callback_data' => "ks_epick:{$rIdx}:{$cIdx}:" . ($page + 1)];
+        }
+        if (!empty($nav)) {
+            $kb['inline_keyboard'][] = $nav;
+        }
+        $kb['inline_keyboard'][] = [
+            ['text' => '🗑 حذف آیکون پریمیوم', 'callback_data' => "ks_eclear:{$rIdx}:{$cIdx}"],
+            ['text' => '📥 ایمپورت پک جدید', 'callback_data' => 'ks_emoji_import'],
+        ];
+        $kb['inline_keyboard'][] = [
+            ['text' => '🔙 بازگشت به تنظیمات دکمه', 'callback_data' => "ks_btn:{$rIdx}:{$cIdx}"],
+        ];
+
+        $pageNum = $page + 1;
+        $text = "✨ <b>انتخاب آیکون پریمیوم برای دکمه: {$label}</b>\n\n"
+            . "صفحه {$pageNum} از {$totalPages} — روی هر ایموجی بزنید تا روی این دکمه تنظیم شود:";
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiStudioHomeText')) {
+    function khashiStudioHomeText(): string
+    {
+        $inlineOn = config_get('setting', 'inlinebtnmain') === 'oninline';
+        $modeLabel = $inlineOn ? '🪟 شیشه‌ای (Inline)' : '⌨️ کیبوردی (Reply)';
+        $customCount = count(khashiGetCustomButtons());
+        $rows = khashiGetKeyboardRows();
+        $btnCount = 0;
+        foreach ($rows as $r) {
+            $btnCount += count($r);
+        }
+        return "🎨 <b>استودیو شخصی‌سازی کامل خشی بوت</b>\n\n"
+            . "از این بخش می‌توانید تمام دکمه‌ها، چیدمان منوی اصلی، رنگ دکمه‌ها، دکمه‌های سفارشی و تمامی متن‌های ربات را به‌صورت حرفه‌ای و بدون نیاز به پنل وب مدیریت کنید.\n\n"
+            . "▫️ <b>حالت فعلی منو:</b> {$modeLabel}\n"
+            . "▫️ <b>تعداد دکمه‌های فعال منو:</b> {$btnCount} دکمه در " . count($rows) . " سطر\n"
+            . "▫️ <b>دکمه‌های سفارشی ساخته‌شده:</b> {$customCount} دکمه\n\n"
+            . "👇 بخش مورد نظر خود را انتخاب کنید:";
+    }
+}
+
+if (!function_exists('khashiStudioHomeKeyboard')) {
+    function khashiStudioHomeKeyboard(): string
+    {
+        $inlineOn = config_get('setting', 'inlinebtnmain') === 'oninline';
+        $modeToggleLabel = $inlineOn
+            ? '⌨️ تغییر به منوی کیبوردی (Reply)'
+            : '🪟 تغییر به منوی شیشه‌ای (Inline)';
+        return json_encode([
+            'inline_keyboard' => [
+                [['text' => '🧩 چیدمان، ترتیب و استایل دکمه‌های منو', 'callback_data' => 'ks_layout']],
+                [['text' => '✨ پک ایموجی پریمیوم (خودکار + ایمپورت)', 'callback_data' => 'ks_emoji_hub']],
+                [['text' => '➕ مدیریت دکمه‌های سفارشی (لینک / متن)', 'callback_data' => 'ks_custom_list']],
+                [['text' => '📝 ویرایش متن‌ها و عنوان دکمه‌ها', 'callback_data' => 'ks_texts:fa:buttons']],
+                [['text' => $modeToggleLabel, 'callback_data' => 'ks_toggle_inline']],
+                [['text' => '👁 پیش‌نمایش زنده منوی اصلی', 'callback_data' => 'ks_preview']],
+                [['text' => '♻️ بازگردانی کل شخصی‌سازی‌ها', 'callback_data' => 'ks_reset_all_ask']],
+                [['text' => '✖️ بستن استودیو', 'callback_data' => 'bt_close']],
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+    }
+}
+
+if (!function_exists('khashiStudioLayoutView')) {
+    function khashiStudioLayoutView(array $textbotlang): array
+    {
+        $rows = khashiGetKeyboardRows();
+        $customButtons = khashiGetCustomButtons();
+        $kb = ['inline_keyboard' => []];
+        foreach ($rows as $rIdx => $row) {
+            $inlineRow = [];
+            foreach ($row as $cIdx => $btn) {
+                $key = (string) ($btn['text'] ?? '');
+                $badge = khashiStyleBadge($btn['style'] ?? null);
+                $label = khashiResolveButtonLabel($key, $textbotlang, $customButtons);
+                $inlineRow[] = [
+                    'text' => "{$badge} {$label}",
+                    'callback_data' => "ks_btn:{$rIdx}:{$cIdx}",
+                ];
+            }
+            if (!empty($inlineRow)) {
+                $kb['inline_keyboard'][] = $inlineRow;
+            }
+        }
+        $kb['inline_keyboard'][] = [
+            ['text' => '➕ افزودن دکمه‌های مخفی', 'callback_data' => 'ks_hidden'],
+            ['text' => '♻️ چیدمان پیش‌فرض', 'callback_data' => 'ks_reset_layout'],
+        ];
+        $kb['inline_keyboard'][] = [
+            ['text' => '👁 پیش‌نمایش زنده', 'callback_data' => 'ks_preview'],
+            ['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home'],
+        ];
+        $text = "🧩 <b>مدیریت چیدمان و استایل دکمه‌های منوی اصلی</b>\n\n"
+            . "روی هر دکمه کلیک کنید تا آن را جابه‌جا، ادغام/جدا، رنگی یا مخفی کنید:\n"
+            . "⚪️ پیش‌فرض  |  🔵 آبی  |  🟢 سبز  |  🔴 قرمز";
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiStudioButtonInspector')) {
+    function khashiStudioButtonInspector(int $rIdx, int $cIdx, array $textbotlang): array
+    {
+        $rows = khashiGetKeyboardRows();
+        if (!isset($rows[$rIdx][$cIdx])) {
+            return khashiStudioLayoutView($textbotlang);
+        }
+        $btn = $rows[$rIdx][$cIdx];
+        $key = (string) $btn['text'];
+        $style = $btn['style'] ?? 'default';
+        $customButtons = khashiGetCustomButtons();
+        $label = khashiResolveButtonLabel($key, $textbotlang, $customButtons);
+        $builtins = khashiBuiltinButtonsMeta($textbotlang);
+        $isCustom = isset($customButtons[$key]);
+
+        $styleNames = [
+            'default' => '⚪️ پیش‌فرض',
+            'primary' => '🔵 آبی (Primary)',
+            'success' => '🟢 سبز (Success)',
+            'danger' => '🔴 قرمز (Danger)',
+        ];
+        $styleLabel = $styleNames[$style] ?? '⚪️ پیش‌فرض';
+        $typeLabel = $isCustom
+            ? ($customButtons[$key]['type'] === 'url' ? '🔗 دکمه لینکی سفارشی' : '💬 دکمه متنی سفارشی')
+            : '⚙️ دکمه سیستمی';
+
+        $kb = ['inline_keyboard' => [
+            [
+                ['text' => '⬆️ انتقال به بالا', 'callback_data' => "ks_mv:{$rIdx}:{$cIdx}:up"],
+                ['text' => '⬇️ انتقال به پایین', 'callback_data' => "ks_mv:{$rIdx}:{$cIdx}:down"],
+            ],
+            [
+                ['text' => '⬅️ ادغام با سطر بالا', 'callback_data' => "ks_mv:{$rIdx}:{$cIdx}:merge"],
+                ['text' => '↩️ سطر مستقل', 'callback_data' => "ks_mv:{$rIdx}:{$cIdx}:split"],
+            ],
+            [
+                ['text' => ($style === 'default' ? '✅ ' : '') . '⚪️ پیش‌فرض', 'callback_data' => "ks_st:{$rIdx}:{$cIdx}:default"],
+                ['text' => ($style === 'primary' ? '✅ ' : '') . '🔵 آبی', 'callback_data' => "ks_st:{$rIdx}:{$cIdx}:primary"],
+            ],
+            [
+                ['text' => ($style === 'success' ? '✅ ' : '') . '🟢 سبز', 'callback_data' => "ks_st:{$rIdx}:{$cIdx}:success"],
+                ['text' => ($style === 'danger' ? '✅ ' : '') . '🔴 قرمز', 'callback_data' => "ks_st:{$rIdx}:{$cIdx}:danger"],
+            ],
+        ]];
+
+        if (!$isCustom && isset($builtins[$key]['text_key'])) {
+            $tk = $builtins[$key]['text_key'];
+            $kb['inline_keyboard'][] = [
+                ['text' => '✏️ ویرایش عنوان این دکمه', 'callback_data' => "bt_edit|fa|{$tk}"],
+            ];
+        } elseif ($isCustom) {
+            $kb['inline_keyboard'][] = [
+                ['text' => '✏️ مدیریت این دکمه سفارشی', 'callback_data' => "ks_cview:{$key}"],
+            ];
+        }
+
+        $kb['inline_keyboard'][] = [
+            ['text' => '✨ انتخاب آیکون پریمیوم', 'callback_data' => "ks_epick:{$rIdx}:{$cIdx}:0"],
+            ['text' => '🗑 حذف آیکون', 'callback_data' => "ks_eclear:{$rIdx}:{$cIdx}"],
+        ];
+        $kb['inline_keyboard'][] = [
+            ['text' => '🙈 مخفی کردن از منو', 'callback_data' => "ks_hide:{$rIdx}:{$cIdx}"],
+            ['text' => '🔙 بازگشت به چیدمان', 'callback_data' => 'ks_layout'],
+        ];
+
+        $rowNum = $rIdx + 1;
+        $colNum = $cIdx + 1;
+        $iconStatus = !empty($btn['icon_custom_emoji_id'])
+            ? "✅ فعال (<code>{$btn['icon_custom_emoji_id']}</code>)"
+            : '⚪️ تنظیم نشده';
+        $text = "⚙️ <b>تنظیمات دکمه: {$label}</b>\n\n"
+            . "▫️ <b>نوع:</b> {$typeLabel}\n"
+            . "▫️ <b>موقعیت:</b> سطر {$rowNum}، ستون {$colNum}\n"
+            . "▫️ <b>رنگ/استایل فعلی:</b> {$styleLabel}\n"
+            . "▫️ <b>آیکون پریمیوم:</b> {$iconStatus}\n\n"
+            . "تغییرات دلخواه خود را انتخاب کنید:";
+
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiStudioHiddenButtonsView')) {
+    function khashiStudioHiddenButtonsView(array $textbotlang): array
+    {
+        $rows = khashiGetKeyboardRows();
+        $activeKeys = [];
+        foreach ($rows as $row) {
+            foreach ($row as $btn) {
+                $activeKeys[$btn['text']] = true;
+            }
+        }
+        $builtins = khashiBuiltinButtonsMeta($textbotlang);
+        $customButtons = khashiGetCustomButtons();
+        $kb = ['inline_keyboard' => []];
+        $hiddenCount = 0;
+
+        foreach ($builtins as $k => $meta) {
+            if (!isset($activeKeys[$k])) {
+                $hiddenCount++;
+                $kb['inline_keyboard'][] = [['text' => "➕ {$meta['label']}", 'callback_data' => "ks_show:{$k}"]];
+            }
+        }
+        foreach ($customButtons as $k => $cbtn) {
+            if (!isset($activeKeys[$k])) {
+                $hiddenCount++;
+                $kb['inline_keyboard'][] = [['text' => "➕ {$cbtn['label']} (سفارشی)", 'callback_data' => "ks_show:{$k}"]];
+            }
+        }
+        $kb['inline_keyboard'][] = [['text' => '🔙 بازگشت به چیدمان', 'callback_data' => 'ks_layout']];
+
+        $text = $hiddenCount > 0
+            ? "➕ <b>دکمه‌های مخفی‌شده ({$hiddenCount})</b>\n\nروی هر دکمه بزنید تا دوباره به منوی اصلی اضافه شود:"
+            : "✅ همه دکمه‌های سیستمی و سفارشی هم‌اکنون در منوی اصلی فعال هستند.";
+
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiStudioCustomListView')) {
+    function khashiStudioCustomListView(): array
+    {
+        $customs = khashiGetCustomButtons();
+        $kb = ['inline_keyboard' => []];
+        foreach ($customs as $id => $btn) {
+            $icon = ($btn['type'] ?? 'text') === 'url' ? '🔗' : '💬';
+            $kb['inline_keyboard'][] = [
+                ['text' => "{$icon} {$btn['label']}", 'callback_data' => "ks_cview:{$id}"],
+            ];
+        }
+        $kb['inline_keyboard'][] = [
+            ['text' => '💬 افزودن دکمه متنی جدید', 'callback_data' => 'ks_cadd:text'],
+            ['text' => '🔗 افزودن دکمه لینکی جدید', 'callback_data' => 'ks_cadd:url'],
+        ];
+        $kb['inline_keyboard'][] = [
+            ['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home'],
+        ];
+
+        $count = count($customs);
+        $text = "✨ <b>مدیریت دکمه‌های سفارشی خشی بوت</b>\n\n"
+            . "می‌توانید دکمه‌های اختصاصی (مثلاً لینک کانال، سایت، قوانین ویژه، راهنمای اختصاصی و...) بسازید تا در منوی اصلی کاربران نمایش داده شود.\n\n"
+            . "▫️ تعداد دکمه‌های سفارشی فعلی: <b>{$count}</b>";
+
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiStudioCustomDetailView')) {
+    function khashiStudioCustomDetailView(string $id): array
+    {
+        $customs = khashiGetCustomButtons();
+        if (!isset($customs[$id])) {
+            return khashiStudioCustomListView();
+        }
+        $btn = $customs[$id];
+        $typeLabel = ($btn['type'] ?? 'text') === 'url' ? '🔗 دکمه لینکی (URL)' : '💬 دکمه پاسخ متنی (HTML)';
+        $valPreview = htmlspecialchars(mb_substr((string) ($btn['value'] ?? ''), 0, 300), ENT_QUOTES, 'UTF-8');
+
+        $kb = ['inline_keyboard' => [
+            [
+                ['text' => '✏️ تغییر عنوان دکمه', 'callback_data' => "ks_cedit_lbl:{$id}"],
+                ['text' => '📝 تغییر محتوا/لینک', 'callback_data' => "ks_cedit_val:{$id}"],
+            ],
+            [
+                ['text' => '🗑 حذف کامل دکمه', 'callback_data' => "ks_cdel:{$id}"],
+            ],
+            [
+                ['text' => '🔙 بازگشت به لیست', 'callback_data' => 'ks_custom_list'],
+            ],
+        ]];
+
+        $text = "✨ <b>جزئیات دکمه سفارشی</b>\n\n"
+            . "▫️ <b>عنوان:</b> {$btn['label']}\n"
+            . "▫️ <b>نوع:</b> {$typeLabel}\n"
+            . "▫️ <b>محتوا / لینک:</b>\n<code>{$valPreview}</code>";
+
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiStudioTextCategories')) {
+    function khashiStudioTextCategories(): array
+    {
+        return [
+            'buttons' => [
+                'title' => '🔘 دکمه‌های منو',
+                'keys' => [
+                    'textbot.sell', 'textbot.extend', 'textbot.purchasedServices',
+                    'textbot.accountWallet', 'textbot.addBalance', 'textbot.userTest',
+                    'textbot.tariffList', 'textbot.support', 'textbot.help',
+                    'textbot.affiliates', 'textbot.discount', 'textbot.wheelLuck',
+                    'textbot.faq', 'textbot.cartToCart', 'textbot.agentPanel', 'textbot.requestAgent',
+                ],
+            ],
+            'card' => [
+                'title' => '💳 کارت به کارت',
+                'keys' => ['textbot.cart', 'textbot.cartToCart'],
+            ],
+            'shop' => [
+                'title' => '🛍 خرید و فاکتور',
+                'keys' => ['textbot.preInvoice', 'textbot.afterPay', 'textbot.afterText', 'textbot.testExpired', 'textbot.selectLocation'],
+            ],
+            'general' => [
+                'title' => '📋 عمومی و راهنما',
+                'keys' => ['users.text_start', 'textbot.channel', 'textbot.rules', 'textbot.faqDesc', 'textbot.tariffListDesc', 'textbot.botOff'],
+            ],
+        ];
+    }
+}
+
+if (!function_exists('khashiStudioTextsView')) {
+    function khashiStudioTextsView(string $lang, string $cat, array $textbotlang): array
+    {
+        if (!in_array($lang, ['fa', 'en', 'ru', 'zh'], true)) {
+            $lang = 'fa';
+        }
+        $cats = khashiStudioTextCategories();
+        if (!isset($cats[$cat])) {
+            $cat = 'buttons';
+        }
+
+        $overridesRaw = config_get('setting', 'text_edit');
+        $overrides = $overridesRaw ? json_decode((string) $overridesRaw, true) : [];
+        if (!is_array($overrides)) {
+            $overrides = [];
+        }
+
+        $kb = ['inline_keyboard' => []];
+        // Language row
+        $kb['inline_keyboard'][] = [
+            ['text' => ($lang === 'fa' ? '✅ ' : '') . '🇮🇷 فارسی', 'callback_data' => "ks_texts:fa:{$cat}"],
+            ['text' => ($lang === 'en' ? '✅ ' : '') . '🇬🇧 EN', 'callback_data' => "ks_texts:en:{$cat}"],
+            ['text' => ($lang === 'ru' ? '✅ ' : '') . '🇷🇺 RU', 'callback_data' => "ks_texts:ru:{$cat}"],
+            ['text' => ($lang === 'zh' ? '✅ ' : '') . '🇨🇳 ZH', 'callback_data' => "ks_texts:zh:{$cat}"],
+        ];
+        // Category rows (2 per row)
+        $catRow1 = [
+            ['text' => ($cat === 'buttons' ? '▪️ ' : '') . $cats['buttons']['title'], 'callback_data' => "ks_texts:{$lang}:buttons"],
+            ['text' => ($cat === 'card' ? '▪️ ' : '') . $cats['card']['title'], 'callback_data' => "ks_texts:{$lang}:card"],
+        ];
+        $catRow2 = [
+            ['text' => ($cat === 'shop' ? '▪️ ' : '') . $cats['shop']['title'], 'callback_data' => "ks_texts:{$lang}:shop"],
+            ['text' => ($cat === 'general' ? '▪️ ' : '') . $cats['general']['title'], 'callback_data' => "ks_texts:{$lang}:general"],
+        ];
+        $kb['inline_keyboard'][] = $catRow1;
+        $kb['inline_keyboard'][] = $catRow2;
+
+        // Build item label map from lang items
+        $itemLabels = [];
+        foreach (($textbotlang['bottext']['items'] ?? []) as $it) {
+            if (!empty($it['key'])) {
+                $itemLabels[$it['key']] = $it['label'];
+            }
+        }
+        $extraLabels = [
+            'textbot.cart' => 'متن شماره کارت و راهنمای کارت به کارت',
+            'textbot.cartToCart' => 'دکمه: کارت به کارت',
+            'textbot.agentPanel' => 'دکمه: پنل نمایندگی',
+            'textbot.requestAgent' => 'دکمه: درخواست نمایندگی',
+            'textbot.selectLocation' => 'متن انتخاب لوکیشن',
+            'textbot.channel' => 'متن عضویت اجباری کانال',
+            'textbot.botOff' => 'متن خاموش بودن ربات',
+        ];
+
+        $allowedKeys = $cats[$cat]['keys'];
+        $rowBuf = [];
+        foreach ($allowedKeys as $key) {
+            $parts = explode('.', $key);
+            $isCustom = isset($overrides[$lang][$parts[0]][$parts[1]]);
+            $dot = $isCustom ? '🟢 ' : '';
+            $lbl = $itemLabels[$key] ?? ($extraLabels[$key] ?? $key);
+            $rowBuf[] = ['text' => "{$dot}{$lbl}", 'callback_data' => "bt_edit|{$lang}|{$key}"];
+            if (count($rowBuf) === 2) {
+                $kb['inline_keyboard'][] = $rowBuf;
+                $rowBuf = [];
+            }
+        }
+        if (!empty($rowBuf)) {
+            $kb['inline_keyboard'][] = $rowBuf;
+        }
+
+        $kb['inline_keyboard'][] = [['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home']];
+
+        $langTitle = $textbotlang['bottext']['langs'][$lang] ?? $lang;
+        $text = "📝 <b>ویرایش متن‌ها و دکمه‌های خشی بوت</b>\n\n"
+            . "▫️ <b>زبان انتخاب‌شده:</b> {$langTitle}\n"
+            . "▫️ <b>دسته‌بندی:</b> {$cats[$cat]['title']}\n"
+            . "🟢 به معنای ویرایش‌شده (سفارشی) است.\n\n"
+            . "👇 مورد دلخواه را برای ویرایش انتخاب کنید:";
+
+        return [$text, json_encode($kb, JSON_UNESCAPED_UNICODE)];
+    }
+}
+
+if (!function_exists('khashiIsAllowedTextKey')) {
+    function khashiIsAllowedTextKey(string $key, array $textbotlang): bool
+    {
+        foreach (($textbotlang['bottext']['items'] ?? []) as $it) {
+            if (($it['key'] ?? '') === $key) {
+                return true;
+            }
+        }
+        foreach (khashiStudioTextCategories() as $cat) {
+            if (in_array($key, $cat['keys'], true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('khashiHandleCustomButtonUser')) {
+    /**
+     * Handles a user clicking a custom button (either via reply keyboard text or inline callback).
+     * Returns true if handled, false otherwise.
+     */
+    function khashiHandleCustomButtonUser($text, $datain, $from_id): bool
+    {
+        $customs = khashiGetCustomButtons();
+        if (empty($customs)) {
+            return false;
+        }
+        // Inline callback: khashi_cbtn_<id>
+        if (is_string($datain) && str_starts_with($datain, 'khashi_cbtn_')) {
+            $id = substr($datain, strlen('khashi_cbtn_'));
+            if (isset($customs[$id])) {
+                $btn = $customs[$id];
+                sendmessage($from_id, (string) ($btn['value'] ?? ''), null, 'HTML');
+                return true;
+            }
+        }
+        // Reply keyboard text match
+        if (is_string($text) && $text !== '') {
+            foreach ($customs as $btn) {
+                if (($btn['label'] ?? '') === $text) {
+                    if (($btn['type'] ?? 'text') === 'url') {
+                        $url = (string) ($btn['value'] ?? '');
+                        $kb = json_encode([
+                            'inline_keyboard' => [
+                                [['text' => "🔗 {$btn['label']}", 'url' => $url]],
+                            ]
+                        ], JSON_UNESCAPED_UNICODE);
+                        sendmessage($from_id, "🔗 <b>{$btn['label']}</b>\n\nبرای باز کردن لینک روی دکمه زیر کلیک کنید:", $kb, 'HTML');
+                    } else {
+                        sendmessage($from_id, (string) ($btn['value'] ?? ''), null, 'HTML');
+                    }
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('khashiHandleStudioAdmin')) {
+    /**
+     * Handles all admin callbacks and steps for the Khashi Bot Customization Studio.
+     * Returns true if handled, false otherwise.
+     */
+    function khashiHandleStudioAdmin($text, $datain, $from_id, $message_id, array $user, array &$textbotlang, $keyboardadmin, $backadmin): bool
+    {
+        // Open Studio
+        if ($text === ($textbotlang['bottext']['open_button'] ?? '')) {
+            sendmessage($from_id, khashiStudioHomeText(), khashiStudioHomeKeyboard(), 'HTML');
+            return true;
+        }
+
+        // Studio Home callback
+        if ($datain === 'ks_home') {
+            Editmessagetext($from_id, $message_id, khashiStudioHomeText(), khashiStudioHomeKeyboard());
+            return true;
+        }
+
+        // Toggle Inline / Reply mode
+        if ($datain === 'ks_toggle_inline') {
+            $cur = config_get('setting', 'inlinebtnmain');
+            $next = ($cur === 'oninline') ? 'offinline' : 'oninline';
+            config_set('setting', 'inlinebtnmain', $next);
+            Editmessagetext($from_id, $message_id, khashiStudioHomeText(), khashiStudioHomeKeyboard());
+            return true;
+        }
+
+        // Live Preview of main menu
+        if ($datain === 'ks_preview') {
+            global $keyboard;
+            // Rebuild fresh main menu preview
+            $setting = config_all('setting');
+            $rows = khashiGetKeyboardRows();
+            $customs = khashiGetCustomButtons();
+            $builtins = khashiBuiltinButtonsMeta($textbotlang);
+            $inlineOn = ($setting['inlinebtnmain'] ?? 'offinline') === 'oninline';
+            $previewRows = [];
+            foreach ($rows as $row) {
+                $pRow = [];
+                foreach ($row as $btn) {
+                    $k = $btn['text'];
+                    $lbl = khashiResolveButtonLabel($k, $textbotlang, $customs);
+                    if ($inlineOn) {
+                        $item = ['text' => $lbl];
+                        if (isset($customs[$k]) && ($customs[$k]['type'] ?? 'text') === 'url') {
+                            $item['url'] = $customs[$k]['value'];
+                        } else {
+                            $item['callback_data'] = 'none';
+                        }
+                        if (!empty($btn['style'])) {
+                            $item['style'] = $btn['style'];
+                        }
+                        if (!empty($btn['icon_custom_emoji_id'])) {
+                            $item['icon_custom_emoji_id'] = (string) $btn['icon_custom_emoji_id'];
+                        }
+                        $pRow[] = $item;
+                    } else {
+                        $item = ['text' => $lbl];
+                        if (!empty($btn['style'])) {
+                            $item['style'] = $btn['style'];
+                        }
+                        if (!empty($btn['icon_custom_emoji_id'])) {
+                            $item['icon_custom_emoji_id'] = (string) $btn['icon_custom_emoji_id'];
+                        }
+                        $pRow[] = $item;
+                    }
+                }
+                if (!empty($pRow)) {
+                    $previewRows[] = $pRow;
+                }
+            }
+            $previewMarkup = $inlineOn
+                ? json_encode(['inline_keyboard' => $previewRows], JSON_UNESCAPED_UNICODE)
+                : json_encode(['keyboard' => $previewRows, 'resize_keyboard' => true], JSON_UNESCAPED_UNICODE);
+            sendmessage($from_id, "👁 <b>پیش‌نمایش زنده منوی اصلی خشی بوت</b>\n\nاین دقیقاً همان منویی است که کاربران شما می‌بینند.", $previewMarkup, 'HTML');
+            return true;
+        }
+
+        // Premium Emoji Hub
+        if ($datain === 'ks_emoji_hub') {
+            [$t, $k] = khashiStudioEmojiHubView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Auto-apply built-in premium emoji pack to all matching buttons
+        if ($datain === 'ks_emoji_apply_all') {
+            $map = [];
+            foreach (khashiBuiltinPremiumEmojiPack() as $em) {
+                if (!empty($em['for'])) {
+                    $map[$em['for']] = (string) $em['id'];
+                }
+            }
+            $rows = khashiGetKeyboardRows();
+            $applied = 0;
+            foreach ($rows as $rIdx => $row) {
+                foreach ($row as $cIdx => $btn) {
+                    $k = (string) ($btn['text'] ?? '');
+                    if (isset($map[$k])) {
+                        $rows[$rIdx][$cIdx]['icon_custom_emoji_id'] = $map[$k];
+                        $applied++;
+                    }
+                }
+            }
+            khashiSaveKeyboardRows($rows);
+            [$t, $k] = khashiStudioEmojiHubView();
+            Editmessagetext($from_id, $message_id, "✅ پک ایموجی پریمیوم به‌طور خودکار روی <b>{$applied}</b> دکمه اعمال شد!\n\n" . $t, $k);
+            return true;
+        }
+
+        // Clear all premium icons from main menu buttons
+        if ($datain === 'ks_emoji_clear_all') {
+            $rows = khashiGetKeyboardRows();
+            foreach ($rows as $rIdx => $row) {
+                foreach ($row as $cIdx => $btn) {
+                    unset($rows[$rIdx][$cIdx]['icon_custom_emoji_id']);
+                }
+            }
+            khashiSaveKeyboardRows($rows);
+            [$t, $k] = khashiStudioEmojiHubView();
+            Editmessagetext($from_id, $message_id, "🗑 آیکون پریمیوم از همه دکمه‌ها حذف شد.\n\n" . $t, $k);
+            return true;
+        }
+
+        // Import emoji pack from Telegram link/name (no Premium needed for admin!)
+        if ($datain === 'ks_emoji_import') {
+            step('ks_emoji_import_step', $from_id);
+            sendmessage(
+                $from_id,
+                "📥 <b>ایمپورت خودکار پک ایموجی پریمیوم تلگرام</b>\n\n"
+                . "لینک یا نام کوتاه هر پک ایموجی تلگرام را ارسال کنید تا ربات تمام ایموجی‌های آن را خودکار استخراج کند (نیازی به پریمیوم بودن اکانت شما نیست!):\n\n"
+                . "مثال:\n<code>https://t.me/addemoji/EmojiPackName</code>\nیا فقط نام پک:\n<code>EmojiPackName</code>",
+                $backadmin,
+                'HTML'
+            );
+            return true;
+        }
+
+        if (($user['step'] ?? '') === 'ks_emoji_import_step') {
+            $res = khashiImportEmojiPackFromTelegram((string) $text);
+            if (empty($res['ok'])) {
+                sendmessage($from_id, "⛔️ " . ($res['error'] ?? 'خطا در ایمپورت پک.'), $backadmin, 'HTML');
+                return true;
+            }
+            step('home', $from_id);
+            sendmessage(
+                $from_id,
+                "✅ پک <b>" . htmlspecialchars($res['title'], ENT_QUOTES, 'UTF-8') . "</b> با موفقیت ایمپورت شد!\n"
+                . "✨ تعداد <b>{$res['count']}</b> ایموجی پریمیوم به کتابخانه خشی بوت اضافه گردید.",
+                $keyboardadmin,
+                'HTML'
+            );
+            [$t, $k] = khashiStudioEmojiHubView();
+            sendmessage($from_id, $t, $k, 'HTML');
+            return true;
+        }
+
+        // Emoji picker for a specific button
+        if (is_string($datain) && preg_match('/^ks_epick:(\d+):(\d+):(\d+)$/', $datain, $m)) {
+            [$t, $k] = khashiStudioEmojiPickerView((int) $m[1], (int) $m[2], (int) $m[3], $textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Set specific premium emoji on button
+        if (is_string($datain) && preg_match('/^ks_eset:(\d+):(\d+):(\d+)$/', $datain, $m)) {
+            $r = (int) $m[1];
+            $c = (int) $m[2];
+            $eid = $m[3];
+            $rows = khashiGetKeyboardRows();
+            if (isset($rows[$r][$c])) {
+                $rows[$r][$c]['icon_custom_emoji_id'] = $eid;
+                khashiSaveKeyboardRows($rows);
+            }
+            [$t, $k] = khashiStudioButtonInspector($r, $c, $textbotlang);
+            Editmessagetext($from_id, $message_id, "✅ آیکون پریمیوم با موفقیت روی دکمه تنظیم شد!\n\n" . $t, $k);
+            return true;
+        }
+
+        // Clear premium emoji on button
+        if (is_string($datain) && preg_match('/^ks_eclear:(\d+):(\d+)$/', $datain, $m)) {
+            $r = (int) $m[1];
+            $c = (int) $m[2];
+            $rows = khashiGetKeyboardRows();
+            if (isset($rows[$r][$c])) {
+                unset($rows[$r][$c]['icon_custom_emoji_id']);
+                khashiSaveKeyboardRows($rows);
+            }
+            [$t, $k] = khashiStudioButtonInspector($r, $c, $textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Layout Manager
+        if ($datain === 'ks_layout') {
+            [$t, $k] = khashiStudioLayoutView($textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Button Inspector
+        if (is_string($datain) && preg_match('/^ks_btn:(\d+):(\d+)$/', $datain, $m)) {
+            [$t, $k] = khashiStudioButtonInspector((int) $m[1], (int) $m[2], $textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Move / Merge / Split button
+        if (is_string($datain) && preg_match('/^ks_mv:(\d+):(\d+):(up|down|merge|split)$/', $datain, $m)) {
+            $r = (int) $m[1];
+            $c = (int) $m[2];
+            $dir = $m[3];
+            $rows = khashiGetKeyboardRows();
+            if (isset($rows[$r][$c])) {
+                $btn = $rows[$r][$c];
+                $newR = $r;
+                $newC = $c;
+                if ($dir === 'up' && $r > 0) {
+                    $tmp = $rows[$r - 1];
+                    $rows[$r - 1] = $rows[$r];
+                    $rows[$r] = $tmp;
+                    $newR = $r - 1;
+                } elseif ($dir === 'down' && $r < count($rows) - 1) {
+                    $tmp = $rows[$r + 1];
+                    $rows[$r + 1] = $rows[$r];
+                    $rows[$r] = $tmp;
+                    $newR = $r + 1;
+                } elseif ($dir === 'merge' && $r > 0 && count($rows[$r - 1]) < 3) {
+                    array_splice($rows[$r], $c, 1);
+                    $rows[$r - 1][] = $btn;
+                    $newR = $r - 1;
+                    $newC = count($rows[$r - 1]) - 1;
+                    if (empty($rows[$r])) {
+                        array_splice($rows, $r, 1);
+                    }
+                } elseif ($dir === 'split' && count($rows[$r]) > 1) {
+                    array_splice($rows[$r], $c, 1);
+                    array_splice($rows, $r + 1, 0, [[$btn]]);
+                    $newR = $r + 1;
+                    $newC = 0;
+                }
+                khashiSaveKeyboardRows($rows);
+                [$t, $k] = khashiStudioButtonInspector($newR, $newC, $textbotlang);
+                Editmessagetext($from_id, $message_id, $t, $k);
+            }
+            return true;
+        }
+
+        // Change button style/color
+        if (is_string($datain) && preg_match('/^ks_st:(\d+):(\d+):(default|primary|success|danger)$/', $datain, $m)) {
+            $r = (int) $m[1];
+            $c = (int) $m[2];
+            $st = $m[3];
+            $rows = khashiGetKeyboardRows();
+            if (isset($rows[$r][$c])) {
+                if ($st === 'default') {
+                    unset($rows[$r][$c]['style']);
+                } else {
+                    $rows[$r][$c]['style'] = $st;
+                }
+                khashiSaveKeyboardRows($rows);
+            }
+            [$t, $k] = khashiStudioButtonInspector($r, $c, $textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Hide button from layout
+        if (is_string($datain) && preg_match('/^ks_hide:(\d+):(\d+)$/', $datain, $m)) {
+            $r = (int) $m[1];
+            $c = (int) $m[2];
+            $rows = khashiGetKeyboardRows();
+            if (isset($rows[$r][$c])) {
+                array_splice($rows[$r], $c, 1);
+                if (empty($rows[$r])) {
+                    array_splice($rows, $r, 1);
+                }
+                khashiSaveKeyboardRows($rows);
+            }
+            [$t, $k] = khashiStudioLayoutView($textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Hidden buttons list
+        if ($datain === 'ks_hidden') {
+            [$t, $k] = khashiStudioHiddenButtonsView($textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Re-add hidden button
+        if (is_string($datain) && preg_match('/^ks_show:([a-zA-Z0-9_]+)$/', $datain, $m)) {
+            $btnKey = $m[1];
+            $rows = khashiGetKeyboardRows();
+            $rows[] = [['text' => $btnKey]];
+            khashiSaveKeyboardRows($rows);
+            [$t, $k] = khashiStudioHiddenButtonsView($textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Reset layout to Khashi Bot default
+        if ($datain === 'ks_reset_layout') {
+            khashiSaveKeyboardRows(khashiDefaultKeyboardLayout());
+            [$t, $k] = khashiStudioLayoutView($textbotlang);
+            Editmessagetext($from_id, $message_id, "✅ چیدمان پیش‌فرض خشی بوت بازیابی شد.\n\n" . $t, $k);
+            return true;
+        }
+
+        // Custom buttons list
+        if ($datain === 'ks_custom_list') {
+            [$t, $k] = khashiStudioCustomListView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Custom button detail
+        if (is_string($datain) && preg_match('/^ks_cview:(custom_\w+)$/', $datain, $m)) {
+            [$t, $k] = khashiStudioCustomDetailView($m[1]);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Delete custom button
+        if (is_string($datain) && preg_match('/^ks_cdel:(custom_\w+)$/', $datain, $m)) {
+            $id = $m[1];
+            $customs = khashiGetCustomButtons();
+            unset($customs[$id]);
+            khashiSaveCustomButtons($customs);
+            // Remove from layout too
+            $rows = khashiGetKeyboardRows();
+            foreach ($rows as $rIdx => $row) {
+                $rows[$rIdx] = array_values(array_filter($row, fn($b) => ($b['text'] ?? '') !== $id));
+            }
+            khashiSaveKeyboardRows($rows);
+            [$t, $k] = khashiStudioCustomListView();
+            Editmessagetext($from_id, $message_id, "🗑 دکمه سفارشی با موفقیت حذف شد.\n\n" . $t, $k);
+            return true;
+        }
+
+        // Add custom button — Step 1 (ask label)
+        if (is_string($datain) && preg_match('/^ks_cadd:(text|url)$/', $datain, $m)) {
+            savedata("clear", "ks_cbtn_type", $m[1]);
+            step("ks_cbtn_get_label", $from_id);
+            sendmessage($from_id, "✏️ <b>عنوان دکمه سفارشی جدید</b> را ارسال کنید (می‌توانید از ایموجی استفاده کنید):\nمثال: <code>📢 کانال رسمی خشی بوت</code>", $backadmin, 'HTML');
+            return true;
+        }
+
+        if (($user['step'] ?? '') === 'ks_cbtn_get_label') {
+            $lbl = trim((string) $text);
+            if ($lbl === '') {
+                sendmessage($from_id, "⛔️ عنوان دکمه نمی‌تواند خالی باشد. دوباره ارسال کنید:", $backadmin, 'HTML');
+                return true;
+            }
+            $data = json_decode((string) ($user['Processing_value'] ?? ''), true) ?: [];
+            $type = $data['ks_cbtn_type'] ?? 'text';
+            savedata("save", "ks_cbtn_label", $lbl);
+            step("ks_cbtn_get_value", $from_id);
+            $prompt = $type === 'url'
+                ? "🔗 حالا <b>لینک (URL)</b> این دکمه را ارسال کنید:\nمثال: <code>https://t.me/yourchannel</code>"
+                : "💬 حالا <b>متن پاسخ</b> این دکمه را ارسال کنید (پشتیبانی از تگ‌های HTML مانند <code>&lt;b&gt;</code> و <code>&lt;a&gt;</code>):";
+            sendmessage($from_id, $prompt, $backadmin, 'HTML');
+            return true;
+        }
+
+        if (($user['step'] ?? '') === 'ks_cbtn_get_value') {
+            $val = trim((string) $text);
+            $data = json_decode((string) ($user['Processing_value'] ?? ''), true) ?: [];
+            $type = $data['ks_cbtn_type'] ?? 'text';
+            $lbl = $data['ks_cbtn_label'] ?? 'دکمه سفارشی';
+            if ($type === 'url' && !preg_match('#^https?://#i', $val)) {
+                sendmessage($from_id, "⛔️ لینک باید با <code>https://</code> یا <code>http://</code> شروع شود. دوباره ارسال کنید:", $backadmin, 'HTML');
+                return true;
+            }
+            if ($val === '') {
+                sendmessage($from_id, "⛔️ محتوا نمی‌تواند خالی باشد. دوباره ارسال کنید:", $backadmin, 'HTML');
+                return true;
+            }
+            $customs = khashiGetCustomButtons();
+            $id = 'custom_' . substr(bin2hex(random_bytes(4)), 0, 6);
+            $customs[$id] = [
+                'id' => $id,
+                'label' => $lbl,
+                'type' => $type,
+                'value' => $val,
+            ];
+            khashiSaveCustomButtons($customs);
+            // Automatically add to main keyboard
+            $rows = khashiGetKeyboardRows();
+            $rows[] = [['text' => $id]];
+            khashiSaveKeyboardRows($rows);
+            step('home', $from_id);
+            sendmessage($from_id, "✅ دکمه سفارشی <b>{$lbl}</b> ساخته شد و به منوی اصلی اضافه گردید!", $keyboardadmin, 'HTML');
+            [$t, $k] = khashiStudioCustomListView();
+            sendmessage($from_id, $t, $k, 'HTML');
+            return true;
+        }
+
+        // Edit custom button label / value
+        if (is_string($datain) && preg_match('/^ks_cedit_(lbl|val):(custom_\w+)$/', $datain, $m)) {
+            savedata("clear", "ks_cedit_field", $m[1]);
+            savedata("save", "ks_cedit_id", $m[2]);
+            step("ks_cedit_save", $from_id);
+            $prompt = $m[1] === 'lbl'
+                ? "✏️ عنوان جدید دکمه را ارسال کنید:"
+                : "📝 محتوا یا لینک جدید دکمه را ارسال کنید:";
+            sendmessage($from_id, $prompt, $backadmin, 'HTML');
+            return true;
+        }
+
+        if (($user['step'] ?? '') === 'ks_cedit_save') {
+            $data = json_decode((string) ($user['Processing_value'] ?? ''), true) ?: [];
+            $field = $data['ks_cedit_field'] ?? '';
+            $id = $data['ks_cedit_id'] ?? '';
+            $customs = khashiGetCustomButtons();
+            $val = trim((string) $text);
+            if (!isset($customs[$id]) || $val === '') {
+                step('home', $from_id);
+                sendmessage($from_id, "⛔️ خطا در ذخیره تغییرات.", $keyboardadmin, 'HTML');
+                return true;
+            }
+            if ($field === 'lbl') {
+                $customs[$id]['label'] = $val;
+            } else {
+                if (($customs[$id]['type'] ?? 'text') === 'url' && !preg_match('#^https?://#i', $val)) {
+                    sendmessage($from_id, "⛔️ لینک باید با <code>https://</code> یا <code>http://</code> شروع شود:", $backadmin, 'HTML');
+                    return true;
+                }
+                $customs[$id]['value'] = $val;
+            }
+            khashiSaveCustomButtons($customs);
+            step('home', $from_id);
+            sendmessage($from_id, "✅ تغییرات دکمه سفارشی ذخیره شد.", $keyboardadmin, 'HTML');
+            [$t, $k] = khashiStudioCustomDetailView($id);
+            sendmessage($from_id, $t, $k, 'HTML');
+            return true;
+        }
+
+        // Categorized Text Editor
+        if (is_string($datain) && preg_match('/^ks_texts:(fa|en|ru|zh):(buttons|card|shop|general)$/', $datain, $m)) {
+            [$t, $k] = khashiStudioTextsView($m[1], $m[2], $textbotlang);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+
+        // Reset all customizations (ask confirmation)
+        if ($datain === 'ks_reset_all_ask') {
+            $kb = json_encode([
+                'inline_keyboard' => [
+                    [
+                        ['text' => '✅ بله، همه بازگردانی شوند', 'callback_data' => 'ks_reset_all_do'],
+                        ['text' => '❌ انصراف', 'callback_data' => 'ks_home'],
+                    ]
+                ]
+            ], JSON_UNESCAPED_UNICODE);
+            Editmessagetext($from_id, $message_id, "⚠️ <b>هشدار بازگردانی کامل</b>\n\nآیا مطمئن هستید که می‌خواهید تمام چیدمان دکمه‌ها، دکمه‌های سفارشی و متن‌های ویرایش‌شده را به حالت پیش‌فرض <b>خشی بوت</b> بازگردانید؟", $kb);
+            return true;
+        }
+
+        if ($datain === 'ks_reset_all_do') {
+            khashiSaveKeyboardRows(khashiDefaultKeyboardLayout());
+            khashiSaveCustomButtons([]);
+            config_set('setting', 'text_edit', null);
+            config_set('setting', 'inlinebtnmain', 'offinline');
+            $textbotlang = languagechange();
+            Editmessagetext($from_id, $message_id, "✅ تمامی شخصی‌سازی‌ها به حالت پیش‌فرض <b>خشی بوت</b> بازگردانده شد.\n\n" . khashiStudioHomeText(), khashiStudioHomeKeyboard());
+            return true;
+        }
+
+        return false;
+    }
+}

@@ -3,7 +3,7 @@
 
 return [
         'bottext' => [
-                'open_button' => '📝 编辑机器人文本',
+                'open_button' => '🎨 完整自定义设置',
                 'home_text' => '📝 <b>编辑机器人文本</b>
 
 选择你想修改的文本。

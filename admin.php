@@ -1,9 +1,10 @@
 <?php
 #----------------[  admin section  ]------------------#
+require_once __DIR__ . '/customization.php';
 $version = file_get_contents('version');
 $textadmin = ["panel", "/panel", $textbotlang['Admin']['panelAdmin']];
 $text_panel_admin_login_template = sprintf($textbotlang['Admin']['report']['aboutBot'], $version);
-$aboutBotKeyboard = json_encode(['inline_keyboard' => [[['text' => $textbotlang['Admin']['report']['btnDonate'], 'url' => 'https://nowpayments.io/donation/mahdi']]]]);
+$aboutBotKeyboard = null;
 
 if (!in_array($from_id, $admin_ids))
     return;
@@ -4879,11 +4880,6 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     sendmessage($from_id, sprintf($textbotlang['Admin']['api']['token'], $token), null, 'HTML');
     $apiDocsUrl = "https://$domainhostsEscaped/api/index.html";
     sendmessage($from_id, sprintf($textbotlang['Admin']['api']['docsLink'], $apiDocsUrl), null, 'HTML');
-} elseif ($text == $textbotlang['keyboard']['activateWebPanel'] && $adminrulecheck['rule'] == "administrator") {
-    $randomString = bin2hex(random_bytes(6));
-    update("admin", "username", $from_id, "id_admin", $from_id);
-    update("admin", "password", password_hash($randomString, PASSWORD_BCRYPT, ['cost' => 12]), "id_admin", $from_id);
-    sendmessage($from_id, sprintf($textbotlang['Admin']['webpanel']['activated'], $domainhosts, $from_id, $randomString), null, 'HTML');
 } elseif (preg_match('/addordermanualـ(\w+)/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $iduser = $dataget[1];
     update("user", "Processing_value", $iduser, "id", $from_id);
@@ -9594,23 +9590,28 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     deletemessage($from_id, $message_id);
     update("marzban_panel", "inbounds", $panel_id_mirza, "id", $panel_id);
     sendmessage($from_id, $textbotlang['Admin']['addorder']['panelSelected'], $panelOptions['mirza_agent'], 'HTML');
-} elseif ($text == $textbotlang['bottext']['open_button']) {
-    $bt_home = strtr($textbotlang['bottext']['home_text'], ['{lang}' => $textbotlang['bottext']['langs'][$user['lang']] ?? $bt_lang]);
-    sendmessage($from_id, $bt_home, keyboard_list_text($user['lang']), 'HTML');
+} elseif ($adminrulecheck['rule'] == "administrator" && khashiHandleStudioAdmin($text, $datain, $from_id, $message_id, $user, $textbotlang, $keyboardadmin, $backadmin)) {
+    // Handled by Khashi Bot Customization Studio
 } elseif ($datain == "bt_close") {
     deletemessage($from_id, $message_id);
     sendmessage($from_id, $textbotlang['bottext']['msg_closed'], null, 'HTML');
 } elseif (preg_match('/bt_lang:(.*)/', $datain, $dataget)) {
     $lang = $dataget[1];
-    $bt_home = strtr($textbotlang['bottext']['home_text'], ['{lang}' => $textbotlang['bottext']['langs'][$lang] ?? $bt_lang]);
-    Editmessagetext($from_id, $message_id, $bt_home, keyboard_list_text($lang));
+    [$bt_home, $bt_kb] = khashiStudioTextsView($lang, 'buttons', $textbotlang);
+    Editmessagetext($from_id, $message_id, $bt_home, $bt_kb);
 } elseif (preg_match('/^bt_edit\|([^|]+)\|(.+)$/', $datain, $dataget)) {
     $bt_lang = $dataget[1];
     $bt_key = $dataget[2];
     if (!in_array($bt_lang, ['fa', 'en', 'ru', 'zh'], true)) {
         $bt_lang = 'fa';
     }
-    sendmessage($from_id, $textbotlang['Admin']['askNewText'] . "\n\n" . $textbotlang['bottext']['reset_hint'], $backadmin, 'HTML');
+    $bt_parts = explode('.', $bt_key);
+    $curVal = $textbotlang[$bt_parts[0]][$bt_parts[1]] ?? '';
+    $curPreview = htmlspecialchars(mb_substr((string) $curVal, 0, 500), ENT_QUOTES, 'UTF-8');
+    $promptMsg = $textbotlang['Admin']['askNewText']
+        . "\n\n📌 <b>متن فعلی:</b>\n<code>{$curPreview}</code>\n\n"
+        . $textbotlang['bottext']['reset_hint'];
+    sendmessage($from_id, $promptMsg, $backadmin, 'HTML');
     savedata("clear", "bt_lang", $bt_lang);
     savedata("save", "bt_key", $bt_key);
     step("get_new_text", $from_id);
@@ -9625,13 +9626,7 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     if (!in_array($bt_lang, ['fa', 'en', 'ru', 'zh'], true)) {
         $bt_lang = 'fa';
     }
-    $bt_valid = false;
-    foreach (($textbotlang['bottext']['items'] ?? []) as $bt_it) {
-        if (($bt_it['key'] ?? '') === $bt_key) {
-            $bt_valid = true;
-            break;
-        }
-    }
+    $bt_valid = khashiIsAllowedTextKey($bt_key, $textbotlang);
     if (!$bt_valid || $bt_key === '') {
         step('home', $from_id);
         sendmessage($from_id, $textbotlang['bottext']['msg_session'], $keyboardadmin, 'HTML');
@@ -9664,7 +9659,7 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     config_set('setting', "text_edit", empty($bt_map) ? null : json_encode($bt_map, JSON_UNESCAPED_UNICODE));
     step('home', $from_id);
     $textbotlang = languagechange();
-    $bt_home = strtr($textbotlang['bottext']['home_text'], ['{lang}' => $textbotlang['bottext']['langs'][$bt_lang] ?? $bt_lang]);
+    [$bt_home, $bt_kb] = khashiStudioTextsView($bt_lang, 'buttons', $textbotlang);
     sendmessage($from_id, $bt_reset ? $textbotlang['bottext']['msg_reset_done'] : $textbotlang['bottext']['msg_saved'], $keyboardadmin, 'HTML');
     if (!$bt_reset && stripos($bt_new, '<tg-emoji') !== false) {
         sendmessage($from_id, $bt_new, null, 'HTML');
@@ -9672,5 +9667,5 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
             sendmessage($from_id, $textbotlang['bottext']['msg_emoji_unsupported'], null, 'HTML');
         }
     }
-    sendmessage($from_id, $bt_home, keyboard_list_text($bt_lang), 'HTML');
+    sendmessage($from_id, $bt_home, $bt_kb, 'HTML');
 }

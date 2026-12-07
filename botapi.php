@@ -16,7 +16,7 @@ function isTelegramChatIdEmpty($chat_id): bool
 }
 function walkKeyboardButtons($replyMarkup, callable $handler)
 {
-    if (!is_string($replyMarkup) || stripos($replyMarkup, '<tg-emoji') === false) {
+    if (!is_string($replyMarkup) || (stripos($replyMarkup, '<tg-emoji') === false && strpos($replyMarkup, 'icon_custom_emoji_id') === false)) {
         return $replyMarkup;
     }
     $markup = json_decode($replyMarkup, true);
@@ -72,7 +72,7 @@ function stripCustomEmojiFromMarkup($replyMarkup)
 function payloadHasCustomEmoji(array $datas)
 {
     foreach (['text', 'caption', 'reply_markup'] as $key) {
-        if (isset($datas[$key]) && is_string($datas[$key]) && stripos($datas[$key], '<tg-emoji') !== false) {
+        if (isset($datas[$key]) && is_string($datas[$key]) && (stripos($datas[$key], '<tg-emoji') !== false || ($key === 'reply_markup' && strpos($datas[$key], 'icon_custom_emoji_id') !== false))) {
             return true;
         }
     }

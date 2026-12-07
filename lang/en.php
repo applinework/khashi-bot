@@ -3,7 +3,7 @@
 
 return [
         'bottext' => [
-                'open_button' => '📝 Edit bot texts',
+                'open_button' => '🎨 Full Bot Customization',
                 'home_text' => '📝 <b>Edit bot texts</b>
 
 Pick the text you want to change.
@@ -2469,16 +2469,11 @@ Current amount: %s',
 7 - Expired payments will be deleted
 8 - API logs older than 7 days will be deleted
 9 - Database tables will be optimized',
-                        'aboutBot' => '💎 | Version Bot: %s
-📌 | Version Mini App: 0.1.1
+                        'aboutBot' => '💎 | <b>Khashi Bot</b> — Version <code>%s</code>
 
-<blockquote>🔹 | This bot is completely free and is developed by the Mirza team</blockquote>
+<blockquote>⚡️ | Pro Edition — Card-to-Card Payment + Full In-Bot Customization Studio</blockquote>
 
-<blockquote>🔹 | Any sale or charging of money for this bot is considered a violation.</blockquote>
-
-<blockquote>🔹 | If you see any sale or charging of money, please track and reclaim your money.</blockquote>
-
-<blockquote>🐞 | To report a problem, message the <a href="https://t.me/mirzapanel?direct">Mirza channel direct</a>.</blockquote>',
+<blockquote>🛡 | 100% Telegram-native management (no web panel)</blockquote>',
                         'gatewayRow' => '
 📌 Gateway name: <code>%s</code>
  - Number of successful payments: <code>%s</code>
