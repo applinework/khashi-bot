@@ -154,8 +154,9 @@ if (!$parsed['is_deposit'] || empty($parsed['amounts'])) {
     khashiSmsJson(200, ['ok' => true, 'matched' => false, 'reason' => $parsed['reason']]);
 }
 
-// 4. Match against open card-to-card invoices in the last 90 minutes (Rials OR Tomans)
-$cutoff = date('Y/m/d H:i:s', time() - 5400);
+// 4. Match against open card-to-card invoices within the configured expiry window (Rials OR Tomans)
+$expireMin = max(1, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
+$cutoff = date('Y/m/d H:i:s', time() - (($expireMin * 60) + 120));
 $stmt = $pdo->prepare(
     "SELECT * FROM payment_report
      WHERE payment_Status IN ('Unpaid', 'waiting')

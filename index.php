@@ -4966,10 +4966,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ];
         $textcart = strtr($textbotlang['textbot']['cart'], $replacements);
         if ($smsAutoEnabled) {
+            $expireMin = max(1, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
             $rialFmt = number_format($finalCartAmount * 10);
             $textcart .= "\n\n🔐 <b>تایید خودکار با پیامک بانک فعال است!</b>\n"
                 . "⚠️ لطفاً <b>دقیقاً</b> مبلغ <code>{$price_copy_toman}</code> تومان (معادل <code>{$price_copy}</code> ریال / {$rialFmt} ریال) را واریز کنید.\n"
-                . "✅ به محض دریافت پیامک بانک، پرداخت شما <b>خودکار و فوری</b> تایید می‌شود (اگر مبلغ دقیق نباشد یا پیامک نیاید، تایید خودکار انجام نمی‌شود).";
+                . "⏳ <b>مهلت پرداخت این فاکتور:</b> {$expireMin} دقیقه (پس از آن فاکتور خودکار باطل می‌شود).\n"
+                . "✅ به محض دریافت پیامک بانک، پرداخت شما <b>خودکار و فوری</b> تایید می‌شود.";
         }
         $dateacc = date('Y/m/d H:i:s');
         $randomString = bin2hex(random_bytes(5));

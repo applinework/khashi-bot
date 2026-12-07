@@ -1397,6 +1397,13 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             Editmessagetext($from_id, $message_id, "🔄 کلید امنیتی جدید ساخته شد! لینک جدید را در اپ SMS Forwarder جایگزین کنید.\n\n" . $t, $k);
             return true;
         }
+        if (is_string($datain) && preg_match('/^ks_sms_exp:(\d+)$/', $datain, $m)) {
+            $mins = max(1, min(1440, (int) $m[1]));
+            config_set('setting', 'sms_invoice_expire_min', (string) $mins);
+            [$t, $k] = khashiStudioSmsView();
+            Editmessagetext($from_id, $message_id, "⏱ مهلت انقضای فاکتور روی <b>{$mins} دقیقه</b> تنظیم شد.\n\n" . $t, $k);
+            return true;
+        }
         if ($datain === 'ks_sms_test') {
             step('ks_sms_test_parse', $from_id);
             sendmessage(
@@ -1459,10 +1466,20 @@ if (!function_exists('khashiStudioSmsView')) {
             ? "<code>{$lastLog['time']}</code> — {$lastLog['detail']}"
             : 'هنوز پیامکی دریافت نشده است';
 
+        $expMin = max(1, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
         $kb = json_encode([
             'inline_keyboard' => [
                 [['text' => $enabled ? '🔴 خاموش کردن تایید خودکار پیامک' : '🟢 روشن کردن تایید خودکار پیامک', 'callback_data' => 'ks_sms_toggle', 'style' => $enabled ? 'danger' : 'success']],
                 [['text' => '📋 کپی لینک وب‌هوک برای SMS Forwarder', 'copy_text' => ['text' => $webhookUrl], 'style' => 'primary']],
+                [
+                    ['text' => ($expMin === 5 ? '✅ ' : '') . '⏱ ۵ دقیقه', 'callback_data' => 'ks_sms_exp:5'],
+                    ['text' => ($expMin === 10 ? '✅ ' : '') . '⏱ ۱۰ دقیقه', 'callback_data' => 'ks_sms_exp:10'],
+                    ['text' => ($expMin === 15 ? '✅ ' : '') . '⏱ ۱۵ دقیقه', 'callback_data' => 'ks_sms_exp:15'],
+                ],
+                [
+                    ['text' => ($expMin === 30 ? '✅ ' : '') . '⏱ ۳۰ دقیقه', 'callback_data' => 'ks_sms_exp:30'],
+                    ['text' => ($expMin === 60 ? '✅ ' : '') . '⏱ ۶۰ دقیقه', 'callback_data' => 'ks_sms_exp:60'],
+                ],
                 [
                     ['text' => '🧪 تست نمونه پیامک بانک', 'callback_data' => 'ks_sms_test'],
                     ['text' => '🔄 تغییر کلید امنیتی', 'callback_data' => 'ks_sms_regen'],
@@ -1474,6 +1491,7 @@ if (!function_exists('khashiStudioSmsView')) {
         $statusText = $enabled ? '✅ روشن (مبلغ یکتا + تایید خودکار پیامک)' : '❌ خاموش (کارت‌به‌کارت معمولی)';
         $text = "📲 <b>تایید خودکار کارت‌به‌کارت با پیامک بانک</b>\n\n"
             . "▫️ <b>وضعیت:</b> {$statusText}\n"
+            . "▫️ <b>مهلت انقضای فاکتور:</b> <b>{$expMin} دقیقه</b> (پس از آن باطل و به کاربر اطلاع داده می‌شود)\n"
             . "▫️ <b>آخرین پیامک دریافتی:</b> {$lastStr}\n\n"
             . "🔗 <b>لینک وب‌هوک شما (برای اپ SMS Forwarder):</b>\n<code>{$webhookUrl}</code>\n\n"
             . "ℹ️ وقتی این بخش روشن باشد، به مبلغ هر فاکتور عدد یکتایی اضافه می‌شود و <b>فقط در صورت دریافت پیامک واریز بانک با همان مبلغ دقیق</b>، فاکتور خودکار و فوری تایید می‌گردد.";
