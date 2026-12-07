@@ -8,15 +8,21 @@ $botUsername = '';
 try {
     if (is_file(__DIR__ . '/../config.php')) {
         require_once __DIR__ . '/../config.php';
-        require_once __DIR__ . '/../function.php';
-        $t = config_get('setting', 'miniapp_title');
-        $s = config_get('setting', 'miniapp_subtitle');
-        $c = config_get('setting', 'miniapp_color');
-        if (is_string($t) && trim($t) !== '') $khashiTitle = trim($t);
-        if (is_string($s) && trim($s) !== '') $khashiSubtitle = trim($s);
-        if (is_string($c) && preg_match('/^#[0-9a-fA-F]{6}$/', $c)) $khashiColor = $c;
-        $cardNumber = (string) (getPaySettingValue('cardnumber', '') ?? '');
-        $cardOwner = (string) (getPaySettingValue('namecard', '') ?? '');
+        if (isset($pdo) && $pdo instanceof PDO) {
+            $stmt = $pdo->query("SELECT scope, name, value FROM config WHERE scope IN ('setting', 'pay')");
+            $cfgMap = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $cfgMap[$row['scope']][$row['name']] = $row['value'];
+            }
+            $t = $cfgMap['setting']['miniapp_title'] ?? '';
+            $s = $cfgMap['setting']['miniapp_subtitle'] ?? '';
+            $c = $cfgMap['setting']['miniapp_color'] ?? '';
+            if (is_string($t) && trim($t) !== '') $khashiTitle = trim($t);
+            if (is_string($s) && trim($s) !== '') $khashiSubtitle = trim($s);
+            if (is_string($c) && preg_match('/^#[0-9a-fA-F]{6}$/', $c)) $khashiColor = $c;
+            $cardNumber = (string) ($cfgMap['pay']['cardnumber'] ?? '');
+            $cardOwner = (string) ($cfgMap['pay']['namecard'] ?? '');
+        }
         $botUsername = ltrim((string) ($usernamebot ?? ''), '@');
     }
 } catch (\Throwable $e) {
@@ -217,9 +223,81 @@ $cfgJson = json_encode([
       background: #0f172a; border-top: 1px solid var(--card-border);
       border-radius: 24px 24px 0 0; padding: 20px 16px 28px;
     }
+
+    /* Cinematic KASHINET Split Splash Intro */
+    .splash-wrap {
+      position: fixed; inset: 0; z-index: 9999; pointer-events: all;
+      overflow: hidden;
+    }
+    .splash-wrap.done { pointer-events: none; visibility: hidden; }
+    .splash-half {
+      position: absolute; left: 0; right: 0; height: 50%;
+      background-color: #050811;
+      background-image:
+        radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 65%),
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 26px 26px, 26px 26px;
+      transition: transform 0.85s cubic-bezier(0.77, 0, 0.175, 1), opacity 0.85s ease;
+    }
+    .splash-top {
+      top: 0;
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+      box-shadow: 0 4px 28px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .splash-bottom {
+      bottom: 0;
+      border-top: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+      box-shadow: 0 -4px 28px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .splash-center {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; z-index: 2;
+      transition: transform 0.65s cubic-bezier(0.77, 0, 0.175, 1), opacity 0.55s ease;
+    }
+    .splash-logo {
+      font-size: 38px; font-weight: 900; letter-spacing: 8px;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #ffffff 10%, var(--accent) 55%, #a855f7 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 24px color-mix(in srgb, var(--accent) 65%, transparent));
+      animation: kashiPulse 1.1s ease-out forwards;
+      direction: ltr;
+    }
+    .splash-sub {
+      margin-top: 10px; font-size: 11px; letter-spacing: 3px;
+      color: var(--muted); text-transform: uppercase;
+      animation: fadeUp 0.7s ease-out forwards;
+    }
+    .splash-line {
+      width: 0; height: 2px; margin-top: 16px; border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--accent), #a855f7, transparent);
+      animation: kashiLine 0.9s ease-out forwards;
+    }
+    @keyframes kashiPulse {
+      0% { opacity: 0; transform: scale(0.84); letter-spacing: 16px; }
+      60% { opacity: 1; transform: scale(1.04); letter-spacing: 8px; }
+      100% { opacity: 1; transform: scale(1); letter-spacing: 8px; }
+    }
+    @keyframes kashiLine {
+      0% { width: 0; opacity: 0; }
+      100% { width: 220px; opacity: 1; }
+    }
+    .splash-wrap.split .splash-top { transform: translateY(-108%); opacity: 0.4; }
+    .splash-wrap.split .splash-bottom { transform: translateY(108%); opacity: 0.4; }
+    .splash-wrap.split .splash-center { transform: scale(1.22); opacity: 0; }
   </style>
 </head>
 <body>
+  <div id="kashiSplash" class="splash-wrap">
+    <div class="splash-half splash-top"></div>
+    <div class="splash-half splash-bottom"></div>
+    <div class="splash-center">
+      <div class="splash-logo">KASHINET</div>
+      <div class="splash-line"></div>
+      <div class="splash-sub">SECURE · FAST · UNLIMITED</div>
+    </div>
+  </div>
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">⚡️</div>
@@ -580,6 +658,14 @@ $cfgJson = json_encode([
     }
 
     function closeModal() { document.getElementById('serviceModal').classList.remove('open'); }
+    // Trigger cinematic KASHINET split-open animation
+    setTimeout(() => {
+      const sp = document.getElementById('kashiSplash');
+      if (sp) {
+        sp.classList.add('split');
+        setTimeout(() => sp.classList.add('done'), 900);
+      }
+    }, 1150);
     initApp();
   </script>
 </body>
