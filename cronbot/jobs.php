@@ -19,6 +19,7 @@ function mirza_cron_jobs(): array
         ['job' => 'uptime_panel', 'schedule' => '*/15 * * * *', 'title' => 'پایش وضعیت پنل‌ها'],
         ['job' => 'expireagent', 'schedule' => '*/30 * * * *', 'title' => 'انقضای اشتراک نمایندگان'],
         ['job' => 'backupbot', 'schedule' => '0 */5 * * *', 'title' => 'پشتیبان‌گیری ربات‌ساز'],
+        ['job' => 'khashi_autobackup', 'schedule' => '*/15 * * * *', 'title' => 'بکاپ خودکار ساعتی دیتابیس به گپ گزارشات'],
         ['job' => 'lottery', 'schedule' => '*/1 * * * *', 'title' => 'قرعه‌کشی و امتیازات'],
     ];
 }

@@ -120,6 +120,17 @@ function customEmojiBlocked($token = null, $block = false)
     if (is_dir($cacheDir) || @mkdir($cacheDir, 0775, true) || is_dir($cacheDir)) {
         $cacheFile = $cacheDir . '/custom_emoji.json';
     }
+    if ($block === 'reset') {
+        $state[$key] = false;
+        if ($cacheFile !== null && is_file($cacheFile)) {
+            $stored = json_decode((string) file_get_contents($cacheFile), true);
+            if (is_array($stored)) {
+                unset($stored[$key]);
+                @file_put_contents($cacheFile, json_encode($stored), LOCK_EX);
+            }
+        }
+        return false;
+    }
     if ($block) {
         $state[$key] = true;
         if ($cacheFile !== null) {

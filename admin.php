@@ -9594,7 +9594,8 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     // Handled by Khashi Bot Customization Studio
 } elseif ($datain == "bt_close") {
     deletemessage($from_id, $message_id);
-    sendmessage($from_id, $textbotlang['bottext']['msg_closed'], null, 'HTML');
+    step('home', $from_id);
+    sendmessage($from_id, "⚡️ <b>منوی مدیریت خشی بوت</b>\n\nاز دکمه‌های زیر گزینه مورد نظر را انتخاب کنید:", $keyboardadmin, 'HTML');
 } elseif (preg_match('/bt_lang:(.*)/', $datain, $dataget)) {
     $lang = $dataget[1];
     [$bt_home, $bt_kb] = khashiStudioTextsView($lang, 'buttons', $textbotlang);

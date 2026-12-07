@@ -4221,7 +4221,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $output_config_link = "";
     $config = "";
     $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
-    if ($marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
+    if (empty($output_config_link) && $marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
         foreach ($dataoutput['configs'] as $link) {
             $config .= "\n" . $link;
         }
@@ -6241,6 +6241,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ]
     ]);
     Editmessagetext($from_id, $message_id, $textbotlang['language']['setSuccess'], $keyboard_back);
+} elseif (khashiHandleSubConfigExtract($datain, $from_id)) {
+    // Extracted configs from subscription link
 } elseif (khashiHandleCustomButtonUser($text, $datain, $from_id)) {
     // Handled custom button created via Khashi Bot Customization Studio
 } elseif ($text != "" && $Chat_type == "private" && !in_array($from_id, $admin_ids)) {

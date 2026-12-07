@@ -1194,19 +1194,21 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
         }
         if ($result['status_product'] == "disable" && str_starts_with($datakeyboard, "prodcutservice")) {
             $product['inline_keyboard'][] = [
-                ['text' => $result['name_product'] . " | " . $textbotlang['keyboard']['productSoldOut'], 'callback_data' => "productsoldout"]
+                ['text' => $result['name_product'] . " | " . $textbotlang['keyboard']['productSoldOut'], 'callback_data' => "productsoldout", 'style' => 'danger']
             ];
             continue;
         }
         $product['inline_keyboard'][] = [
-            ['text' => $result['name_product'], 'callback_data' => "{$datakeyboard}{$result['code_product']}{$valuetow}"]
+            ['text' => "💎 " . $result['name_product'], 'callback_data' => "{$datakeyboard}{$result['code_product']}{$valuetow}", 'style' => 'primary']
         ];
     }
     if ($statuscustom)
-        $product['inline_keyboard'][] = [['text' => $textbotlang['users']['customSellVolume']['title'], 'callback_data' => $customvolume]];
-    $product['inline_keyboard'][] = [
-        ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => $backuser],
-    ];
+        $product['inline_keyboard'][] = [['text' => $textbotlang['users']['customSellVolume']['title'], 'callback_data' => $customvolume, 'style' => 'success']];
+    $navRow = [['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => $backuser]];
+    if ($backuser !== 'backuser') {
+        $navRow[] = ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'];
+    }
+    $product['inline_keyboard'][] = $navRow;
     return json_encode($product);
 }
 function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPrefix = "categorynames_")
@@ -1227,11 +1229,13 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         if (empty($categoryCounts[mb_strtolower(trim((string) $row['remark']), 'UTF-8')]))
             continue;
-        $list_category['inline_keyboard'][] = [['text' => $row['remark'], 'callback_data' => $callbackPrefix . $row['id']]];
+        $list_category['inline_keyboard'][] = [['text' => $row['remark'], 'callback_data' => $callbackPrefix . $row['id'], 'style' => 'primary']];
     }
-    $list_category['inline_keyboard'][] = [
-        ['text' => $textbotlang['keyboard']['backToPreviousMenu'], "callback_data" => $backuser],
-    ];
+    $catNav = [['text' => $textbotlang['keyboard']['backToPreviousMenu'], "callback_data" => $backuser]];
+    if ($backuser !== 'backuser') {
+        $catNav[] = ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'];
+    }
+    $list_category['inline_keyboard'][] = $catNav;
     return json_encode($list_category);
 }
 
@@ -1246,81 +1250,83 @@ function keyboardTimeCategory($name_panel, $agent, $callback_data = "producttime
     $monthkeyboard = ['inline_keyboard' => []];
     if (in_array("1", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['1day'], 'callback_data' => "{$callback_data}1"]
+            ['text' => $textbotlang['common']['duration']['1day'], 'callback_data' => "{$callback_data}1", 'style' => 'primary']
         ];
     }
     if (in_array("7", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['7day'], 'callback_data' => "{$callback_data}7"]
+            ['text' => $textbotlang['common']['duration']['7day'], 'callback_data' => "{$callback_data}7", 'style' => 'primary']
         ];
     }
     if (in_array("31", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['1'], 'callback_data' => "{$callback_data}31"]
+            ['text' => $textbotlang['common']['duration']['1'], 'callback_data' => "{$callback_data}31", 'style' => 'primary']
         ];
     }
     if (in_array("30", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['1'], 'callback_data' => "{$callback_data}30"]
+            ['text' => $textbotlang['common']['duration']['1'], 'callback_data' => "{$callback_data}30", 'style' => 'primary']
         ];
     }
     if (in_array("61", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['2'], 'callback_data' => "{$callback_data}61"]
+            ['text' => $textbotlang['common']['duration']['2'], 'callback_data' => "{$callback_data}61", 'style' => 'primary']
         ];
     }
     if (in_array("60", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['2'], 'callback_data' => "{$callback_data}60"]
+            ['text' => $textbotlang['common']['duration']['2'], 'callback_data' => "{$callback_data}60", 'style' => 'primary']
         ];
     }
     if (in_array("91", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['3'], 'callback_data' => "{$callback_data}91"]
+            ['text' => $textbotlang['common']['duration']['3'], 'callback_data' => "{$callback_data}91", 'style' => 'primary']
         ];
     }
     if (in_array("90", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['3'], 'callback_data' => "{$callback_data}90"]
+            ['text' => $textbotlang['common']['duration']['3'], 'callback_data' => "{$callback_data}90", 'style' => 'primary']
         ];
     }
     if (in_array("121", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['4'], 'callback_data' => "{$callback_data}121"]
+            ['text' => $textbotlang['common']['duration']['4'], 'callback_data' => "{$callback_data}121", 'style' => 'primary']
         ];
     }
     if (in_array("120", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['4'], 'callback_data' => "{$callback_data}120"]
+            ['text' => $textbotlang['common']['duration']['4'], 'callback_data' => "{$callback_data}120", 'style' => 'primary']
         ];
     }
     if (in_array("181", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['6'], 'callback_data' => "{$callback_data}181"]
+            ['text' => $textbotlang['common']['duration']['6'], 'callback_data' => "{$callback_data}181", 'style' => 'primary']
         ];
     }
     if (in_array("180", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['6'], 'callback_data' => "{$callback_data}180"]
+            ['text' => $textbotlang['common']['duration']['6'], 'callback_data' => "{$callback_data}180", 'style' => 'primary']
         ];
     }
     if (in_array("365", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['365'], 'callback_data' => "{$callback_data}365"]
+            ['text' => $textbotlang['common']['duration']['365'], 'callback_data' => "{$callback_data}365", 'style' => 'primary']
         ];
     }
     if (in_array("0", $montheproduct)) {
         $monthkeyboard['inline_keyboard'][] = [
-            ['text' => $textbotlang['common']['duration']['byVolume'], 'callback_data' => "{$callback_data}0"]
+            ['text' => $textbotlang['common']['duration']['byVolume'], 'callback_data' => "{$callback_data}0", 'style' => 'primary']
         ];
     }
     if ($statusbtnextend)
-        $monthkeyboard['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['renewCurrentPlan'], 'callback_data' => "exntedagei"]];
+        $monthkeyboard['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['renewCurrentPlan'], 'callback_data' => "exntedagei", 'style' => 'success']];
     if ($statuscustomvolume == true)
-        $monthkeyboard['inline_keyboard'][] = [['text' => $textbotlang['users']['customSellVolume']['title'], 'callback_data' => "customsellvolume"]];
-    $monthkeyboard['inline_keyboard'][] = [
-        ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => $callback_data_back]
-    ];
+        $monthkeyboard['inline_keyboard'][] = [['text' => $textbotlang['users']['customSellVolume']['title'], 'callback_data' => "customsellvolume", 'style' => 'success']];
+    $mNav = [['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => $callback_data_back]];
+    if ($callback_data_back !== 'backuser') {
+        $mNav[] = ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'];
+    }
+    $monthkeyboard['inline_keyboard'][] = $mNav;
     return json_encode($monthkeyboard);
 }
 $keyboardchangelimit = json_encode([

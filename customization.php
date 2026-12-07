@@ -270,9 +270,10 @@ if (!function_exists('khashiStudioEmojiHubView')) {
         $importedCount = count(khashiGetImportedEmojis());
         $kb = json_encode([
             'inline_keyboard' => [
-                [['text' => '⚡️ اعمال خودکار پک پریمیوم روی همه دکمه‌ها', 'callback_data' => 'ks_emoji_apply_all']],
-                [['text' => '📥 ایمپورت خودکار پک از تلگرام (t.me/addemoji)', 'callback_data' => 'ks_emoji_import']],
-                [['text' => '🗑 حذف آیکون پریمیوم همه دکمه‌ها', 'callback_data' => 'ks_emoji_clear_all']],
+                [['text' => '⚡️ اعمال خودکار پک پریمیوم روی همه دکمه‌ها', 'callback_data' => 'ks_emoji_apply_all', 'style' => 'primary']],
+                [['text' => '📥 ایمپورت خودکار پک از تلگرام (t.me/addemoji)', 'callback_data' => 'ks_emoji_import', 'style' => 'success']],
+                [['text' => '🔍 تست زنده و ریست کش ایموجی پریمیوم', 'callback_data' => 'ks_emoji_test']],
+                [['text' => '🗑 حذف آیکون پریمیوم همه دکمه‌ها', 'callback_data' => 'ks_emoji_clear_all', 'style' => 'danger']],
                 [['text' => '🧩 انتخاب آیکون برای تک‌تک دکمه‌ها', 'callback_data' => 'ks_layout']],
                 [['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home']],
             ]
@@ -377,14 +378,16 @@ if (!function_exists('khashiStudioHomeKeyboard')) {
             : '🪟 تغییر به منوی شیشه‌ای (Inline)';
         return json_encode([
             'inline_keyboard' => [
-                [['text' => '🧩 چیدمان، ترتیب و استایل دکمه‌های منو', 'callback_data' => 'ks_layout']],
-                [['text' => '✨ پک ایموجی پریمیوم (خودکار + ایمپورت)', 'callback_data' => 'ks_emoji_hub']],
+                [['text' => '🧩 چیدمان، ترتیب و استایل دکمه‌های منو', 'callback_data' => 'ks_layout', 'style' => 'primary']],
+                [['text' => '✨ پک ایموجی پریمیوم (خودکار + ایمپورت)', 'callback_data' => 'ks_emoji_hub', 'style' => 'primary']],
                 [['text' => '➕ مدیریت دکمه‌های سفارشی (لینک / متن)', 'callback_data' => 'ks_custom_list']],
                 [['text' => '📝 ویرایش متن‌ها و عنوان دکمه‌ها', 'callback_data' => 'ks_texts:fa:buttons']],
+                [['text' => '🗄 بکاپ خودکار ساعتی به گپ گزارشات', 'callback_data' => 'ks_backup_hub', 'style' => 'success']],
+                [['text' => '📱 شخصی‌سازی کامل مینی‌اپ (Mini App)', 'callback_data' => 'ks_miniapp_hub']],
                 [['text' => $modeToggleLabel, 'callback_data' => 'ks_toggle_inline']],
                 [['text' => '👁 پیش‌نمایش زنده منوی اصلی', 'callback_data' => 'ks_preview']],
-                [['text' => '♻️ بازگردانی کل شخصی‌سازی‌ها', 'callback_data' => 'ks_reset_all_ask']],
-                [['text' => '✖️ بستن استودیو', 'callback_data' => 'bt_close']],
+                [['text' => '♻️ بازگردانی کل شخصی‌سازی‌ها', 'callback_data' => 'ks_reset_all_ask', 'style' => 'danger']],
+                [['text' => '✖️ بستن و بازگشت به منو', 'callback_data' => 'bt_close']],
             ]
         ], JSON_UNESCAPED_UNICODE);
     }
@@ -865,8 +868,43 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             return true;
         }
 
+        // Live test & cache reset for Premium Emojis
+        if ($datain === 'ks_emoji_test') {
+            if (function_exists('customEmojiBlocked')) {
+                customEmojiBlocked(null, 'reset');
+            }
+            $all = khashiAllPremiumEmojis();
+            $testId = (string) ($all[0]['id'] ?? '5368324170671202286');
+            $testMarkup = json_encode([
+                'inline_keyboard' => [
+                    [['text' => 'تست ایموجی پریمیوم خشی بوت', 'callback_data' => 'ks_emoji_hub', 'icon_custom_emoji_id' => $testId, 'style' => 'primary']],
+                ]
+            ], JSON_UNESCAPED_UNICODE);
+            $res = telegram('sendmessage', [
+                'chat_id' => $from_id,
+                'text' => "🔍 <b>تست زنده نمایش ایموجی پریمیوم</b>\n\nاگر روی دکمه زیر آیکون متحرک/پریمیوم می‌بینید، یعنی ربات شما دسترسی کامل دارد!",
+                'reply_markup' => $testMarkup,
+                'parse_mode' => 'HTML',
+            ], null, false);
+            if (!is_array($res) || empty($res['ok'])) {
+                $err = htmlspecialchars((string) ($res['description'] ?? 'Unknown error'), ENT_QUOTES, 'UTF-8');
+                sendmessage(
+                    $from_id,
+                    "⚠️ <b>تلگرام اجازه نمایش ایموجی پریمیوم را به این ربات نداد!</b>\n\n"
+                    . "📌 خطای رسمی تلگرام:\n<code>{$err}</code>\n\n"
+                    . "💡 <b>راه‌حل:</b> طبق قوانین تلگرام، برای نمایش ایموجی پریمیوم روی دکمه‌های ربات، اکانت سازنده ربات در BotFather باید اشتراک Telegram Premium داشته باشد (یا یوزرنیم ربات از Fragment خریداری شده باشد).",
+                    null,
+                    'HTML'
+                );
+            }
+            return true;
+        }
+
         // Auto-apply built-in premium emoji pack to all matching buttons
         if ($datain === 'ks_emoji_apply_all') {
+            if (function_exists('customEmojiBlocked')) {
+                customEmojiBlocked(null, 'reset');
+            }
             $map = [];
             foreach (khashiBuiltinPremiumEmojiPack() as $em) {
                 if (!empty($em['for'])) {
@@ -946,6 +984,9 @@ if (!function_exists('khashiHandleStudioAdmin')) {
 
         // Set specific premium emoji on button
         if (is_string($datain) && preg_match('/^ks_eset:(\d+):(\d+):(\d+)$/', $datain, $m)) {
+            if (function_exists('customEmojiBlocked')) {
+                customEmojiBlocked(null, 'reset');
+            }
             $r = (int) $m[1];
             $c = (int) $m[2];
             $eid = $m[3];
@@ -1244,12 +1285,406 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             khashiSaveKeyboardRows(khashiDefaultKeyboardLayout());
             khashiSaveCustomButtons([]);
             config_set('setting', 'text_edit', null);
-            config_set('setting', 'inlinebtnmain', 'offinline');
+            config_set('setting', 'inlinebtnmain', 'oninline');
             $textbotlang = languagechange();
             Editmessagetext($from_id, $message_id, "✅ تمامی شخصی‌سازی‌ها به حالت پیش‌فرض <b>خشی بوت</b> بازگردانده شد.\n\n" . khashiStudioHomeText(), khashiStudioHomeKeyboard());
             return true;
         }
 
+        // Auto-Backup Hub
+        if ($datain === 'ks_backup_hub') {
+            [$t, $k] = khashiStudioBackupView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_backup_toggle') {
+            $cur = config_get('setting', 'autobackup_enabled') === '1' ? '0' : '1';
+            config_set('setting', 'autobackup_enabled', $cur);
+            [$t, $k] = khashiStudioBackupView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if (is_string($datain) && preg_match('/^ks_backup_h:(\d+)$/', $datain, $m)) {
+            $hrs = max(1, min(168, (int) $m[1]));
+            config_set('setting', 'autobackup_hours', (string) $hrs);
+            [$t, $k] = khashiStudioBackupView();
+            Editmessagetext($from_id, $message_id, "✅ بازه بکاپ خودکار روی <b>هر {$hrs} ساعت</b> تنظیم شد.\n\n" . $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_backup_custom_h') {
+            step('ks_backup_get_hours', $from_id);
+            sendmessage($from_id, "⏱ تعداد <b>ساعت</b> دلخواه برای ارسال بکاپ خودکار به گپ گزارشات را وارد کنید (عددی بین ۱ تا ۱۶۸، مثلاً <code>6</code>):", $backadmin, 'HTML');
+            return true;
+        }
+        if (($user['step'] ?? '') === 'ks_backup_get_hours') {
+            if (!ctype_digit(trim((string) $text)) || (int) $text < 1 || (int) $text > 168) {
+                sendmessage($from_id, "⛔️ لطفاً یک عدد صحیح بین ۱ تا ۱۶۸ ارسال کنید:", $backadmin, 'HTML');
+                return true;
+            }
+            $hrs = (int) trim((string) $text);
+            config_set('setting', 'autobackup_hours', (string) $hrs);
+            step('home', $from_id);
+            sendmessage($from_id, "✅ بازه بکاپ خودکار روی <b>هر {$hrs} ساعت</b> ذخیره شد.", $keyboardadmin, 'HTML');
+            [$t, $k] = khashiStudioBackupView();
+            sendmessage($from_id, $t, $k, 'HTML');
+            return true;
+        }
+        if ($datain === 'ks_backup_now') {
+            $res = khashiRunDatabaseBackup(true);
+            [$t, $k] = khashiStudioBackupView();
+            $msg = !empty($res['ok'])
+                ? "✅ بکاپ دیتابیس با موفقیت به گپ گزارشات ارسال شد! (" . ($res['size'] ?? '') . ")"
+                : "⛔️ خطا در ارسال بکاپ: " . ($res['error'] ?? 'نامشخص');
+            Editmessagetext($from_id, $message_id, $msg . "\n\n" . $t, $k);
+            return true;
+        }
+
+        // Mini App Customization Hub
+        if ($datain === 'ks_miniapp_hub') {
+            [$t, $k] = khashiStudioMiniAppView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if (is_string($datain) && preg_match('/^ks_ma_color:([0-9a-fA-F]{6})$/', $datain, $m)) {
+            config_set('setting', 'miniapp_color', '#' . strtolower($m[1]));
+            [$t, $k] = khashiStudioMiniAppView();
+            Editmessagetext($from_id, $message_id, "✅ رنگ تم مینی‌اپ با موفقیت ذخیره شد!\n\n" . $t, $k);
+            return true;
+        }
+        if (is_string($datain) && preg_match('/^ks_ma_edit:(title|subtitle)$/', $datain, $m)) {
+            savedata('clear', 'ks_ma_field', $m[1]);
+            step('ks_ma_save', $from_id);
+            $prompt = $m[1] === 'title'
+                ? "✏️ <b>نام برند / عنوان مینی‌اپ</b> را ارسال کنید (مثال: <code>خشی بوت</code>):"
+                : "💬 <b>متن شعار / بنر بالای مینی‌اپ</b> را ارسال کنید:";
+            sendmessage($from_id, $prompt, $backadmin, 'HTML');
+            return true;
+        }
+        if (($user['step'] ?? '') === 'ks_ma_save') {
+            $data = json_decode((string) ($user['Processing_value'] ?? ''), true) ?: [];
+            $field = $data['ks_ma_field'] ?? '';
+            $val = trim((string) $text);
+            if ($val === '' || !in_array($field, ['title', 'subtitle'], true)) {
+                step('home', $from_id);
+                sendmessage($from_id, "⛔️ مقدار نامعتبر است.", $keyboardadmin, 'HTML');
+                return true;
+            }
+            config_set('setting', 'miniapp_' . $field, $val);
+            step('home', $from_id);
+            sendmessage($from_id, "✅ تنظیمات مینی‌اپ ذخیره شد.", $keyboardadmin, 'HTML');
+            [$t, $k] = khashiStudioMiniAppView();
+            sendmessage($from_id, $t, $k, 'HTML');
+            return true;
+        }
+
         return false;
+    }
+}
+
+if (!function_exists('khashiStudioBackupView')) {
+    function khashiStudioBackupView(): array
+    {
+        $enabled = config_get('setting', 'autobackup_enabled') === '1';
+        $hours = (int) (config_get('setting', 'autobackup_hours') ?: 12);
+        $lastRun = (int) (config_get('setting', 'autobackup_last_run') ?: 0);
+        $channel = trim((string) (config_get('setting', 'Channel_Report') ?? ''));
+        $statusText = $enabled ? '✅ روشن' : '❌ خاموش';
+        $lastRunText = $lastRun > 0 ? date('Y-m-d H:i', $lastRun) : 'هنوز ارسال نشده';
+        $channelText = $channel !== '' ? "<code>{$channel}</code>" : '⚠️ تنظیم نشده (از بخش گزارشات ربات تنظیم کنید)';
+
+        $kb = json_encode([
+            'inline_keyboard' => [
+                [['text' => $enabled ? '🔴 خاموش کردن بکاپ خودکار' : '🟢 روشن کردن بکاپ خودکار', 'callback_data' => 'ks_backup_toggle', 'style' => $enabled ? 'danger' : 'success']],
+                [
+                    ['text' => ($hours === 1 ? '✅ ' : '') . '۱ ساعت', 'callback_data' => 'ks_backup_h:1'],
+                    ['text' => ($hours === 3 ? '✅ ' : '') . '۳ ساعت', 'callback_data' => 'ks_backup_h:3'],
+                    ['text' => ($hours === 6 ? '✅ ' : '') . '۶ ساعت', 'callback_data' => 'ks_backup_h:6'],
+                ],
+                [
+                    ['text' => ($hours === 12 ? '✅ ' : '') . '۱۲ ساعت', 'callback_data' => 'ks_backup_h:12'],
+                    ['text' => ($hours === 24 ? '✅ ' : '') . '۲۴ ساعت', 'callback_data' => 'ks_backup_h:24'],
+                    ['text' => '⏱ ساعت دلخواه', 'callback_data' => 'ks_backup_custom_h'],
+                ],
+                [['text' => '📤 ارسال بکاپ فوری الان به گپ گزارشات', 'callback_data' => 'ks_backup_now', 'style' => 'primary']],
+                [['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home']],
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+
+        $text = "🗄 <b>بکاپ خودکار دیتابیس به گپ گزارشات</b>\n\n"
+            . "▫️ <b>وضعیت:</b> {$statusText}\n"
+            . "▫️ <b>بازه ارسال:</b> هر <b>{$hours}</b> ساعت یک‌بار\n"
+            . "▫️ <b>گپ/کانال گزارشات:</b> {$channelText}\n"
+            . "▫️ <b>آخرین ارسال:</b> <code>{$lastRunText}</code>";
+        return [$text, $kb];
+    }
+}
+
+if (!function_exists('khashiStudioMiniAppView')) {
+    function khashiStudioMiniAppView(): array
+    {
+        $title = config_get('setting', 'miniapp_title') ?: 'خشی بوت';
+        $subtitle = config_get('setting', 'miniapp_subtitle') ?: 'فروشگاه هوشمند اشتراک VPN — پرداخت کارت به کارت';
+        $color = config_get('setting', 'miniapp_color') ?: '#0ea5e9';
+
+        $kb = json_encode([
+            'inline_keyboard' => [
+                [['text' => '✏️ تغییر نام برند مینی‌اپ', 'callback_data' => 'ks_ma_edit:title', 'style' => 'primary']],
+                [['text' => '💬 تغییر شعار / بنر مینی‌اپ', 'callback_data' => 'ks_ma_edit:subtitle']],
+                [
+                    ['text' => ($color === '#0ea5e9' ? '✅ ' : '') . '🔵 آبی', 'callback_data' => 'ks_ma_color:0ea5e9'],
+                    ['text' => ($color === '#8b5cf6' ? '✅ ' : '') . '🟣 بنفش', 'callback_data' => 'ks_ma_color:8b5cf6'],
+                    ['text' => ($color === '#10b981' ? '✅ ' : '') . '🟢 سبز', 'callback_data' => 'ks_ma_color:10b981'],
+                ],
+                [
+                    ['text' => ($color === '#f97316' ? '✅ ' : '') . '🟠 نارنجی', 'callback_data' => 'ks_ma_color:f97316'],
+                    ['text' => ($color === '#ef4444' ? '✅ ' : '') . '🔴 یاقوتی', 'callback_data' => 'ks_ma_color:ef4444'],
+                ],
+                [['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home']],
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+
+        $text = "📱 <b>شخصی‌سازی کامل مینی‌اپ (Mini App) خشی بوت</b>\n\n"
+            . "▫️ <b>نام برند:</b> " . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . "\n"
+            . "▫️ <b>شعار / بنر:</b> " . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "\n"
+            . "▫️ <b>رنگ تم اصلی:</b> <code>{$color}</code>";
+        return [$text, $kb];
+    }
+}
+
+if (!function_exists('khashiRunDatabaseBackup')) {
+    function khashiRunDatabaseBackup(bool $force = false): array
+    {
+        global $dbhost, $dbname, $usernamedb, $passworddb, $pdo;
+        $enabled = config_get('setting', 'autobackup_enabled') === '1';
+        $hours = max(1, (int) (config_get('setting', 'autobackup_hours') ?: 12));
+        $lastRun = (int) (config_get('setting', 'autobackup_last_run') ?: 0);
+
+        if (!$force) {
+            if (!$enabled || (time() - $lastRun) < ($hours * 3600)) {
+                return ['ok' => false, 'skipped' => true];
+            }
+        }
+
+        $channel = trim((string) (config_get('setting', 'Channel_Report') ?? ''));
+        if ($channel === '') {
+            return ['ok' => false, 'error' => 'گپ/کانال گزارشات (Channel_Report) تنظیم نشده است.'];
+        }
+
+        $topicId = null;
+        try {
+            $tRow = select("topics", "id_topic", "report", "backupfile", "select");
+            if (is_array($tRow) && !empty($tRow['id_topic']) && intval($tRow['id_topic']) > 0) {
+                $topicId = intval($tRow['id_topic']);
+            }
+        } catch (\Throwable $e) {
+            $topicId = null;
+        }
+
+        $stamp = date('Y-m-d_H-i');
+        $tmpSql = sys_get_temp_dir() . "/khashi_backup_{$stamp}.sql";
+        $tmpGz = $tmpSql . ".gz";
+        $dumped = false;
+
+        if (function_exists('exec')) {
+            $cmd = sprintf(
+                'mysqldump --single-transaction --quick -h %s -u %s %s %s > %s 2>/dev/null',
+                escapeshellarg((string) $dbhost),
+                escapeshellarg((string) $usernamedb),
+                $passworddb !== '' ? ('-p' . escapeshellarg((string) $passworddb)) : '',
+                escapeshellarg((string) $dbname),
+                escapeshellarg($tmpSql)
+            );
+            @exec($cmd, $out, $code);
+            if ($code === 0 && is_file($tmpSql) && filesize($tmpSql) > 100) {
+                $dumped = true;
+            }
+        }
+
+        if (!$dumped) {
+            // Pure-PHP PDO fallback dump
+            $fh = @fopen($tmpSql, 'w');
+            if (!$fh) {
+                return ['ok' => false, 'error' => 'امکان ساخت فایل موقت بکاپ وجود ندارد.'];
+            }
+            fwrite($fh, "-- Khashi Bot SQL Backup ({$stamp})\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+            $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($tables as $tbl) {
+                $createRow = $pdo->query("SHOW CREATE TABLE `{$tbl}`")->fetch(PDO::FETCH_NUM);
+                if ($createRow && !empty($createRow[1])) {
+                    fwrite($fh, "DROP TABLE IF EXISTS `{$tbl}`;\n" . $createRow[1] . ";\n\n");
+                }
+                $stmt = $pdo->query("SELECT * FROM `{$tbl}`");
+                while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                    $cols = array_map(fn($c) => "`{$c}`", array_keys($row));
+                    $vals = array_map(fn($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), array_values($row));
+                    fwrite($fh, "INSERT INTO `{$tbl}` (" . implode(',', $cols) . ") VALUES (" . implode(',', $vals) . ");\n");
+                }
+                fwrite($fh, "\n");
+            }
+            fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
+            fclose($fh);
+            $dumped = is_file($tmpSql) && filesize($tmpSql) > 50;
+        }
+
+        if (!$dumped) {
+            @unlink($tmpSql);
+            return ['ok' => false, 'error' => 'استخراج دیتابیس ناموفق بود.'];
+        }
+
+        $sendPath = $tmpSql;
+        if (function_exists('gzopen')) {
+            $gz = @gzopen($tmpGz, 'wb9');
+            $in = @fopen($tmpSql, 'rb');
+            if ($gz && $in) {
+                while (!feof($in)) {
+                    gzwrite($gz, fread($in, 65536));
+                }
+                fclose($in);
+                gzclose($gz);
+                @unlink($tmpSql);
+                $sendPath = $tmpGz;
+            }
+        }
+
+        $sizeKb = round((filesize($sendPath) ?: 0) / 1024, 1) . ' KB';
+        $payload = [
+            'chat_id' => $channel,
+            'document' => new CURLFile($sendPath),
+            'caption' => "🗄 <b>بکاپ خودکار خشی بوت</b>\n\n▫️ <b>دیتابیس:</b> <code>{$dbname}</code>\n▫️ <b>حجم:</b> <code>{$sizeKb}</code>\n▫️ <b>زمان:</b> <code>{$stamp}</code>",
+            'parse_mode' => 'HTML',
+        ];
+        if ($topicId !== null) {
+            $payload['message_thread_id'] = $topicId;
+        }
+        $res = telegram('sendDocument', $payload);
+        @unlink($sendPath);
+
+        if (is_array($res) && !empty($res['ok'])) {
+            config_set('setting', 'autobackup_last_run', (string) time());
+            return ['ok' => true, 'size' => $sizeKb];
+        }
+        return ['ok' => false, 'error' => (string) ($res['description'] ?? 'ارسال فایل به گپ گزارشات ناموفق بود.')];
+    }
+}
+
+if (!function_exists('khashiExtractConfigsFromSubUrl')) {
+    function khashiExtractConfigsFromSubUrl(string $subUrl): array
+    {
+        if ($subUrl === '' || !preg_match('#^https?://#i', $subUrl)) {
+            return [];
+        }
+        $ch = curl_init($subUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_TIMEOUT => 12,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_USERAGENT => 'v2rayNG/1.8.5',
+        ]);
+        $body = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($body) || trim($body) === '' || $code >= 400) {
+            return [];
+        }
+        $raw = trim($body);
+        // Decode Base64 if the subscription returns base64-encoded configs
+        if (!preg_match('#^(vless|vmess|trojan|ss|ssr|hysteria2|hysteria|tuic|wireguard)://#im', $raw)) {
+            $cleanB64 = preg_replace('/\s+/', '', $raw);
+            $decoded = base64_decode($cleanB64, true);
+            if (is_string($decoded) && $decoded !== '') {
+                $raw = $decoded;
+            }
+        }
+        $lines = preg_split('/\r\n|\r|\n/', $raw);
+        $configs = [];
+        foreach ($lines as $line) {
+            $line = trim((string) $line);
+            if ($line !== '' && preg_match('#^(vless|vmess|trojan|ss|ssr|hysteria2|hysteria|tuic|wireguard)://#i', $line)) {
+                $configs[] = $line;
+            }
+        }
+        return array_values(array_unique($configs));
+    }
+}
+
+if (!function_exists('khashiHandleSubConfigExtract')) {
+    /**
+     * Handles the colorful glass button "🔑 دریافت کانفیگ‌ها (استخراج از ساب)"
+     * Extracts individual configs from the user's subscription link and sends them cleanly.
+     */
+    function khashiHandleSubConfigExtract($datain, $from_id): bool
+    {
+        global $ManagePanel, $admin_ids;
+        if (!is_string($datain) || !preg_match('/^khashi_subcfg_([a-zA-Z0-9_-]+)$/', $datain, $m)) {
+            return false;
+        }
+        $invoiceId = $m[1];
+        $invoice = select("invoice", "*", "id_invoice", $invoiceId, "select");
+        if (!is_array($invoice) || ((string) $invoice['id_user'] !== (string) $from_id && !in_array($from_id, $admin_ids))) {
+            sendmessage($from_id, "⛔️ سرویس مورد نظر یافت نشد.", null, 'HTML');
+            return true;
+        }
+
+        $dataUser = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
+        $subUrl = is_array($dataUser) ? (string) ($dataUser['subscription_url'] ?? '') : '';
+        $configs = khashiExtractConfigsFromSubUrl($subUrl);
+
+        if (empty($configs) && is_array($dataUser) && !empty($dataUser['links']) && is_array($dataUser['links'])) {
+            foreach ($dataUser['links'] as $lnk) {
+                $lnk = trim((string) $lnk);
+                if ($lnk !== '' && preg_match('#^(vless|vmess|trojan|ss|ssr|hysteria2|hysteria|tuic|wireguard)://#i', $lnk)) {
+                    $configs[] = $lnk;
+                }
+            }
+        }
+
+        $navKb = json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => '🔙 مرحله قبل (جزئیات سرویس)', 'callback_data' => "product_{$invoiceId}"],
+                    ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'],
+                ]
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+
+        if (empty($configs)) {
+            sendmessage(
+                $from_id,
+                "⚠️ امکان استخراج کانفیگ از لینک سابسکریپشن وجود نداشت.\nمی‌توانید مستقیم از لینک ساب استفاده کنید:\n\n<code>" . htmlspecialchars($subUrl, ENT_QUOTES, 'UTF-8') . "</code>",
+                $navKb,
+                'HTML'
+            );
+            return true;
+        }
+
+        $header = "🔑 <b>کانفیگ‌های استخراج‌شده از لینک سابسکریپشن</b>\n"
+            . "👤 سرویس: <code>" . htmlspecialchars((string) $invoice['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+            . "📦 تعداد کانفیگ: <b>" . count($configs) . "</b>\n\n"
+            . "برای کپی کردن، روی هر کانفیگ لمس کنید 👇\n\n";
+
+        $chunk = $header;
+        $chunks = [];
+        foreach ($configs as $idx => $cfg) {
+            $num = $idx + 1;
+            $entry = "🔹 <b>کانفیگ #{$num}:</b>\n<code>" . htmlspecialchars($cfg, ENT_QUOTES, 'UTF-8') . "</code>\n\n";
+            if (mb_strlen($chunk . $entry) > 3600) {
+                $chunks[] = $chunk;
+                $chunk = $entry;
+            } else {
+                $chunk .= $entry;
+            }
+        }
+        if (trim($chunk) !== '') {
+            $chunks[] = $chunk;
+        }
+
+        $totalChunks = count($chunks);
+        foreach ($chunks as $i => $msgText) {
+            $kb = ($i === $totalChunks - 1) ? $navKb : null;
+            sendmessage($from_id, $msgText, $kb, 'HTML');
+        }
+        return true;
     }
 }

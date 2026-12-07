@@ -1297,12 +1297,12 @@ function DirectPayment($order_id, $image = 'images.jpg')
         ]);
         $output_config_link = "";
         $config = "";
-        if ($marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
+        $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
+        if (empty($output_config_link) && $marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
             foreach ($dataoutput['configs'] as $link) {
                 $config .= "\n" . $link;
             }
         }
-        $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
         $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "Manualsale" ? $textbotlang['textbot']['manual'] : $textbotlang['textbot']['afterPay'];
         $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "WGDashboard" ? $textbotlang['textbot']['wgDashboard'] : $textbotlang['textbot']['afterPay'];
         $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik" ? $textbotlang['textbot']['afterPayIbsng'] : $textbotlang['textbot']['afterPay'];
@@ -2597,8 +2597,31 @@ function isBase64($string)
 function sendMessageService($panel_info, $config, $sub_link, $username_service, $reply_markup, $caption, $invoice_id, $user_id = null, $image = 'images.jpg', $wireguard = [])
 {
     global $setting, $from_id, $textbotlang;
-    if (!check_active_btn($setting['keyboardmain'], "text_help"))
-        $reply_markup = null;
+    $existingKb = ['inline_keyboard' => []];
+    if (is_string($reply_markup) && $reply_markup !== '' && check_active_btn($setting['keyboardmain'], "text_help")) {
+        $decoded = json_decode($reply_markup, true);
+        if (is_array($decoded) && isset($decoded['inline_keyboard']) && is_array($decoded['inline_keyboard'])) {
+            $existingKb['inline_keyboard'] = $decoded['inline_keyboard'];
+        }
+    }
+    $finalRows = [];
+    if (
+        !empty($invoice_id)
+        && !empty($sub_link)
+        && !in_array($panel_info['type'] ?? '', ['Manualsale', 'WGDashboard', 'ibsng', 'mikrotik'], true)
+    ) {
+        $finalRows[] = [
+            ['text' => '🔑 دریافت کانفیگ‌ها (استخراج از ساب)', 'callback_data' => "khashi_subcfg_{$invoice_id}", 'style' => 'primary'],
+        ];
+    }
+    foreach ($existingKb['inline_keyboard'] as $r) {
+        $finalRows[] = $r;
+    }
+    $finalRows[] = [
+        ['text' => '🔙 مرحله قبل (سرویس‌های من)', 'callback_data' => 'backorder'],
+        ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'],
+    ];
+    $reply_markup = json_encode(['inline_keyboard' => $finalRows], JSON_UNESCAPED_UNICODE);
     $user_id = $user_id == null ? $from_id : $user_id;
     if (isTelegramChatIdEmpty($user_id)) {
         return;
