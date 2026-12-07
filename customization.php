@@ -1415,7 +1415,7 @@ if (!function_exists('khashiHandleStudioAdmin')) {
                 $sample
             );
             $cleaned = preg_replace('/(مانده|موجودی|موجودي)[^\r\n]{0,40}/iu', ' ', $norm);
-            preg_match_all('/\b[0-9]{1,3}(?:[,٬][0-9]{3})+\b|\b[0-9]{4,12}\b/u', $cleaned, $mm);
+            preg_match_all('/(?<![0-9])[0-9]{1,3}(?:[,٬][0-9]{3})+(?![0-9])|(?<![0-9])[0-9]{4,12}(?![0-9])/u', $cleaned, $mm);
             $nums = [];
             foreach (($mm[0] ?? []) as $n) {
                 $d = preg_replace('/[^0-9]/', '', $n);

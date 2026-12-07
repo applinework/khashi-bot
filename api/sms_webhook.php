@@ -68,8 +68,8 @@ function khashiParseBankSmsDeposits(string $rawSms): array
     // Remove balance lines ("مانده: ...", "موجودی: ...") so balance is never mistaken for deposit
     $cleaned = preg_replace('/(مانده|موجودی|موجودي)[^\r\n]{0,40}/iu', ' ', $text);
 
-    // Extract all number groups with optional thousand separators
-    preg_match_all('/\b[0-9]{1,3}(?:[,٬][0-9]{3})+\b|\b[0-9]{4,12}\b/u', $cleaned, $matches);
+    // Extract all number groups with optional thousand separators (supports attached Persian units like "1,000,000ریال")
+    preg_match_all('/(?<![0-9])[0-9]{1,3}(?:[,٬][0-9]{3})+(?![0-9])|(?<![0-9])[0-9]{4,12}(?![0-9])/u', $cleaned, $matches);
     $candidates = [];
     foreach (($matches[0] ?? []) as $numStr) {
         $digits = preg_replace('/[^0-9]/', '', $numStr);
