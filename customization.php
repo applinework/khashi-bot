@@ -1451,7 +1451,7 @@ if (!function_exists('khashiStudioSmsView')) {
         }
         $domainClean = preg_replace('#^https?://#i', '', rtrim((string) $domainhosts, '/'));
         $domainClean = explode('/', $domainClean)[0];
-        $webhookUrl = "https://{$domainClean}/api/sms_webhook.php?secret={$secret}";
+        $webhookUrl = "https://{$domainClean}/api/sms_webhook?secret={$secret}";
 
         $lastRaw = config_get('setting', 'sms_webhook_last_log');
         $lastLog = $lastRaw ? json_decode((string) $lastRaw, true) : null;
