@@ -4931,32 +4931,56 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $PaySettingname = $card_info['namecard'];
         /* freed */
         $cardQuery = null;
-        $price_copy = $user['Processing_value'];
-        $valueprice = number_format($user['Processing_value']);
+        $smsAutoEnabled = config_get('setting', 'sms_autoverify_enabled') === '1';
+        $finalCartAmount = intval($user['Processing_value']);
+        if ($smsAutoEnabled) {
+            $cutoff = date('Y/m/d H:i:s', time() - 5400);
+            $stmtUsed = $pdo->prepare("SELECT price FROM payment_report WHERE payment_Status IN ('Unpaid', 'waiting') AND Payment_Method = 'cart to cart' AND time >= ?");
+            $stmtUsed->execute([$cutoff]);
+            $usedAmounts = array_flip(array_map('intval', $stmtUsed->fetchAll(PDO::FETCH_COLUMN)));
+            for ($attempt = 0; $attempt < 40; $attempt++) {
+                $candidate = $finalCartAmount + random_int(101, 999);
+                if (!isset($usedAmounts[$candidate])) {
+                    $finalCartAmount = $candidate;
+                    break;
+                }
+            }
+        }
+        $valueprice = number_format($finalCartAmount);
+        $price_copy_toman = (string) $finalCartAmount;
+        $price_copy = (string) ($finalCartAmount * 10);
         $replacements = [
             '{price}' => $valueprice,
             '{card_number}' => $card_number,
             '{name_card}' => $PaySettingname,
         ];
-        $price_copy = intval(round(floatval($user['Processing_value']) * 10));
         $textcart = strtr($textbotlang['textbot']['cart'], $replacements);
+        if ($smsAutoEnabled) {
+            $rialFmt = number_format($finalCartAmount * 10);
+            $textcart .= "\n\n🔐 <b>تایید خودکار با پیامک بانک فعال است!</b>\n"
+                . "⚠️ لطفاً <b>دقیقاً</b> مبلغ <code>{$price_copy_toman}</code> تومان (معادل <code>{$price_copy}</code> ریال / {$rialFmt} ریال) را واریز کنید.\n"
+                . "✅ به محض دریافت پیامک بانک، پرداخت شما <b>خودکار و فوری</b> تایید می‌شود (اگر مبلغ دقیق نباشد یا پیامک نیاید، تایید خودکار انجام نمی‌شود).";
+        }
         $dateacc = date('Y/m/d H:i:s');
         $randomString = bin2hex(random_bytes(5));
         $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method) VALUES (?,?,?,?,?,?)");
         $payment_Status = "Unpaid";
         $Payment_Method = "cart to cart";
-        $stmt->execute([$from_id, $randomString, $dateacc, $user['Processing_value'], $payment_Status, $Payment_Method]);
+        $stmt->execute([$from_id, $randomString, $dateacc, $finalCartAmount, $payment_Status, $Payment_Method]);
         linkPaymentToOrder($randomString, $user);
         deletemessage($from_id, $message_id);
-        if ($setting['statuscopycart'] == "1") {
+        if ($smsAutoEnabled || $setting['statuscopycart'] == "1") {
             $sendresidcart = json_encode([
                 'inline_keyboard' => [
                     [
-                        ['text' => $textbotlang['keyboard']['copyCardNumber'], 'copy_text' => ["text" => $card_number]],
-                        ['text' => $textbotlang['keyboard']['copyAmount'], 'copy_text' => ["text" => $price_copy]]
+                        ['text' => '📋 کپی شماره کارت', 'copy_text' => ["text" => (string) $card_number], 'style' => 'primary'],
                     ],
                     [
-                        ['text' => $textbotlang['keyboard']['paidSendReceipt'], 'callback_data' => "sendresidcart-" . $randomString]
+                        ['text' => '📋 کپی مبلغ (تومان)', 'copy_text' => ["text" => $price_copy_toman], 'style' => 'success'],
+                        ['text' => '📋 کپی مبلغ (ریال)', 'copy_text' => ["text" => $price_copy], 'style' => 'success'],
+                    ],
+                    [
+                        ['text' => $textbotlang['keyboard']['paidSendReceipt'], 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'primary']
                     ]
                 ]
             ]);
@@ -4964,7 +4988,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             $sendresidcart = json_encode([
                 'inline_keyboard' => [
                     [
-                        ['text' => $textbotlang['keyboard']['paidSendReceipt'], 'callback_data' => "sendresidcart-" . $randomString]
+                        ['text' => $textbotlang['keyboard']['paidSendReceipt'], 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'primary']
                     ]
                 ]
             ]);

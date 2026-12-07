@@ -383,6 +383,7 @@ if (!function_exists('khashiStudioHomeKeyboard')) {
                 [['text' => '➕ مدیریت دکمه‌های سفارشی (لینک / متن)', 'callback_data' => 'ks_custom_list']],
                 [['text' => '📝 ویرایش متن‌ها و عنوان دکمه‌ها', 'callback_data' => 'ks_texts:fa:buttons']],
                 [['text' => '🗄 بکاپ خودکار ساعتی به گپ گزارشات', 'callback_data' => 'ks_backup_hub', 'style' => 'success']],
+                [['text' => '📲 تایید خودکار پیامک بانک (مبلغ یکتا)', 'callback_data' => 'ks_sms_hub', 'style' => 'success']],
                 [['text' => '📱 شخصی‌سازی کامل مینی‌اپ (Mini App)', 'callback_data' => 'ks_miniapp_hub']],
                 [['text' => $modeToggleLabel, 'callback_data' => 'ks_toggle_inline']],
                 [['text' => '👁 پیش‌نمایش زنده منوی اصلی', 'callback_data' => 'ks_preview']],
@@ -1377,7 +1378,106 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             return true;
         }
 
+        // Bank SMS Auto-Verify Hub
+        if ($datain === 'ks_sms_hub') {
+            [$t, $k] = khashiStudioSmsView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_sms_toggle') {
+            $cur = config_get('setting', 'sms_autoverify_enabled') === '1' ? '0' : '1';
+            config_set('setting', 'sms_autoverify_enabled', $cur);
+            [$t, $k] = khashiStudioSmsView();
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_sms_regen') {
+            config_set('setting', 'sms_webhook_secret', bin2hex(random_bytes(16)));
+            [$t, $k] = khashiStudioSmsView();
+            Editmessagetext($from_id, $message_id, "🔄 کلید امنیتی جدید ساخته شد! لینک جدید را در اپ SMS Forwarder جایگزین کنید.\n\n" . $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_sms_test') {
+            step('ks_sms_test_parse', $from_id);
+            sendmessage(
+                $from_id,
+                "🧪 <b>تست تحلیلگر پیامک بانک</b>\n\nیک نمونه پیامک واریز بانک خود را اینجا ارسال کنید تا ربات مبلغ استخراج‌شده را به شما نشان دهد:\n\nمثال:\n<code>واریز: 1,504,370 ریال به حساب 123456 مانده: 25,000,000 ریال</code>",
+                $backadmin,
+                'HTML'
+            );
+            return true;
+        }
+        if (($user['step'] ?? '') === 'ks_sms_test_parse') {
+            $sample = trim((string) $text);
+            $norm = str_replace(
+                ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹', '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'],
+                ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+                $sample
+            );
+            $cleaned = preg_replace('/(مانده|موجودی|موجودي)[^\r\n]{0,40}/iu', ' ', $norm);
+            preg_match_all('/\b[0-9]{1,3}(?:[,٬][0-9]{3})+\b|\b[0-9]{4,12}\b/u', $cleaned, $mm);
+            $nums = [];
+            foreach (($mm[0] ?? []) as $n) {
+                $d = preg_replace('/[^0-9]/', '', $n);
+                if ($d !== '' && strlen($d) <= 12 && (int) $d >= 1000) {
+                    $nums[] = number_format((int) $d);
+                }
+            }
+            $nums = array_values(array_unique($nums));
+            $isDep = (bool) preg_match('/(واریز|انتقال به|دریافت|بستانکار|شبا|پایا|ساتنا|افزایش موجودی|\+\s*[0-9])/iu', $norm);
+            step('home', $from_id);
+            $resMsg = "🧪 <b>نتیجه تست پیامک بانک:</b>\n\n"
+                . "▫️ تشخیص واریزی: " . ($isDep ? "✅ بله (واریز معتبر)" : "❌ خیر (واریز تشخیص داده نشد)") . "\n"
+                . "▫️ مبالغ استخراج‌شده (بدون مانده حساب): <code>" . (!empty($nums) ? implode(' , ', $nums) : 'یافت نشد') . "</code>";
+            sendmessage($from_id, $resMsg, $keyboardadmin, 'HTML');
+            [$t, $k] = khashiStudioSmsView();
+            sendmessage($from_id, $t, $k, 'HTML');
+            return true;
+        }
+
         return false;
+    }
+}
+
+if (!function_exists('khashiStudioSmsView')) {
+    function khashiStudioSmsView(): array
+    {
+        global $domainhosts;
+        $enabled = config_get('setting', 'sms_autoverify_enabled') === '1';
+        $secret = trim((string) (config_get('setting', 'sms_webhook_secret') ?? ''));
+        if ($secret === '') {
+            $secret = bin2hex(random_bytes(16));
+            config_set('setting', 'sms_webhook_secret', $secret);
+        }
+        $domainClean = preg_replace('#^https?://#i', '', rtrim((string) $domainhosts, '/'));
+        $domainClean = explode('/', $domainClean)[0];
+        $webhookUrl = "https://{$domainClean}/api/sms_webhook.php?secret={$secret}";
+
+        $lastRaw = config_get('setting', 'sms_webhook_last_log');
+        $lastLog = $lastRaw ? json_decode((string) $lastRaw, true) : null;
+        $lastStr = is_array($lastLog)
+            ? "<code>{$lastLog['time']}</code> — {$lastLog['detail']}"
+            : 'هنوز پیامکی دریافت نشده است';
+
+        $kb = json_encode([
+            'inline_keyboard' => [
+                [['text' => $enabled ? '🔴 خاموش کردن تایید خودکار پیامک' : '🟢 روشن کردن تایید خودکار پیامک', 'callback_data' => 'ks_sms_toggle', 'style' => $enabled ? 'danger' : 'success']],
+                [['text' => '📋 کپی لینک وب‌هوک برای SMS Forwarder', 'copy_text' => ['text' => $webhookUrl], 'style' => 'primary']],
+                [
+                    ['text' => '🧪 تست نمونه پیامک بانک', 'callback_data' => 'ks_sms_test'],
+                    ['text' => '🔄 تغییر کلید امنیتی', 'callback_data' => 'ks_sms_regen'],
+                ],
+                [['text' => '🔙 بازگشت به استودیو', 'callback_data' => 'ks_home']],
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+
+        $statusText = $enabled ? '✅ روشن (مبلغ یکتا + تایید خودکار پیامک)' : '❌ خاموش (کارت‌به‌کارت معمولی)';
+        $text = "📲 <b>تایید خودکار کارت‌به‌کارت با پیامک بانک</b>\n\n"
+            . "▫️ <b>وضعیت:</b> {$statusText}\n"
+            . "▫️ <b>آخرین پیامک دریافتی:</b> {$lastStr}\n\n"
+            . "🔗 <b>لینک وب‌هوک شما (برای اپ SMS Forwarder):</b>\n<code>{$webhookUrl}</code>\n\n"
+            . "ℹ️ وقتی این بخش روشن باشد، به مبلغ هر فاکتور عدد یکتایی اضافه می‌شود و <b>فقط در صورت دریافت پیامک واریز بانک با همان مبلغ دقیق</b>، فاکتور خودکار و فوری تایید می‌گردد.";
+        return [$text, $kb];
     }
 }
 
