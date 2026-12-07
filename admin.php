@@ -4,7 +4,16 @@ require_once __DIR__ . '/customization.php';
 $version = file_get_contents('version');
 $textadmin = ["panel", "/panel", $textbotlang['Admin']['panelAdmin']];
 $text_panel_admin_login_template = sprintf($textbotlang['Admin']['report']['aboutBot'], $version);
-$aboutBotKeyboard = null;
+$aboutBotKeyboard = json_encode([
+    'inline_keyboard' => [
+        [['text' => '🎨 استودیو شخصی‌سازی کامل ربات', 'callback_data' => 'ks_home', 'style' => 'primary']],
+        [
+            ['text' => '📲 پیامک بانک', 'callback_data' => 'ks_sms_hub', 'style' => 'success'],
+            ['text' => '🗄 بکاپ خودکار', 'callback_data' => 'ks_backup_hub', 'style' => 'success'],
+        ],
+        [['text' => '🏠 بازگشت به منوی اصلی کاربران', 'callback_data' => 'backuser', 'style' => 'danger']],
+    ]
+], JSON_UNESCAPED_UNICODE);
 
 if (!in_array($from_id, $admin_ids))
     return;

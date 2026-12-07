@@ -457,6 +457,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 } elseif ($text == $textbotlang['users']['backbtn'] || $datain == "backuser") {
     if ($datain == "backuser")
         deletemessage($from_id, $message_id);
+    if (($setting['inlinebtnmain'] ?? 'offinline') === 'oninline') {
+        $rmMsg = telegram('sendmessage', [
+            'chat_id' => $from_id,
+            'text' => '✨',
+            'reply_markup' => json_encode(['remove_keyboard' => true]),
+        ]);
+        if (is_array($rmMsg) && !empty($rmMsg['result']['message_id'])) {
+            deletemessage($from_id, $rmMsg['result']['message_id']);
+        }
+    }
     $message_id = sendmessage($from_id, $textbotlang['users']['back'], $keyboard, 'html');
     step('home', $from_id);
     update("user", "Processing_value", "0", "id", $from_id);

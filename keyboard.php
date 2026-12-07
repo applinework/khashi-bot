@@ -134,7 +134,9 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    $keyboardcustom[] = $temp_addtional_key;
+    if (!empty($temp_addtional_key)) {
+        $keyboardcustom[] = $temp_addtional_key;
+    }
     $keyboard['inline_keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 } else {
@@ -144,7 +146,9 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
     $keyboardcustom = $keyboardRows;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    $keyboardcustom[] = $temp_addtional_key;
+    if (!empty($temp_addtional_key)) {
+        $keyboardcustom[] = $temp_addtional_key;
+    }
     $keyboard['keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 }
