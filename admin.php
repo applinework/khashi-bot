@@ -4,13 +4,61 @@ require_once __DIR__ . '/customization.php';
 $version = file_get_contents('version');
 $textadmin = ["panel", "/panel", $textbotlang['Admin']['panelAdmin']];
 $text_panel_admin_login_template = sprintf($textbotlang['Admin']['report']['aboutBot'], $version);
+$khashiAdminInlineMap = [
+    'stat' => $textbotlang['Admin']['Status']['btn'],
+    'mpanel' => $textbotlang['Admin']['btnKeyboard']['managementPanel'],
+    'apanel' => $textbotlang['Admin']['btnKeyboard']['addPanel'],
+    'qtime' => $textbotlang['keyboard']['quickSetTimePrice'],
+    'qvol' => $textbotlang['keyboard']['quickSetVolumePrice'],
+    'muser' => $textbotlang['Admin']['btnKeyboard']['manageUser'],
+    'shop' => $textbotlang['keyboard']['shopSettings'],
+    'fin' => $textbotlang['keyboard']['financial'],
+    'cron' => $textbotlang['keyboard']['cronStatus'],
+    'sup' => $textbotlang['keyboard']['supportSection'],
+    'edu' => $textbotlang['keyboard']['educationSection'],
+    'gen' => $textbotlang['keyboard']['generalSettings'],
+    'pend' => $textbotlang['keyboard']['pendingReceipts'],
+];
+if (is_string($datain) && str_starts_with($datain, 'adm_go:')) {
+    $admKey = substr($datain, 7);
+    if (isset($khashiAdminInlineMap[$admKey])) {
+        $text = $khashiAdminInlineMap[$admKey];
+        $datain = '';
+    }
+}
 $aboutBotKeyboard = json_encode([
     'inline_keyboard' => [
+        [['text' => $textbotlang['Admin']['Status']['btn'], 'callback_data' => 'adm_go:stat', 'style' => 'primary']],
+        [
+            ['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel'], 'callback_data' => 'adm_go:mpanel', 'style' => 'primary'],
+            ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel'], 'callback_data' => 'adm_go:apanel', 'style' => 'success'],
+        ],
+        [
+            ['text' => $textbotlang['Admin']['btnKeyboard']['manageUser'], 'callback_data' => 'adm_go:muser'],
+            ['text' => $textbotlang['keyboard']['shopSettings'], 'callback_data' => 'adm_go:shop'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['financial'], 'callback_data' => 'adm_go:fin', 'style' => 'success'],
+            ['text' => $textbotlang['keyboard']['pendingReceipts'], 'callback_data' => 'adm_go:pend'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['quickSetTimePrice'], 'callback_data' => 'adm_go:qtime'],
+            ['text' => $textbotlang['keyboard']['quickSetVolumePrice'], 'callback_data' => 'adm_go:qvol'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['supportSection'], 'callback_data' => 'adm_go:sup'],
+            ['text' => $textbotlang['keyboard']['educationSection'], 'callback_data' => 'adm_go:edu'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['generalSettings'], 'callback_data' => 'adm_go:gen'],
+            ['text' => $textbotlang['keyboard']['cronStatus'], 'callback_data' => 'adm_go:cron'],
+        ],
         [['text' => '🎨 استودیو شخصی‌سازی کامل ربات', 'callback_data' => 'ks_home', 'style' => 'primary']],
         [
             ['text' => '📲 پیامک بانک', 'callback_data' => 'ks_sms_hub', 'style' => 'success'],
             ['text' => '🗄 بکاپ خودکار', 'callback_data' => 'ks_backup_hub', 'style' => 'success'],
         ],
+        [['text' => '📱 شخصی‌سازی مینی‌اپ', 'callback_data' => 'ks_miniapp_hub']],
         [['text' => '🏠 بازگشت به منوی اصلی کاربران', 'callback_data' => 'backuser', 'style' => 'danger']],
     ]
 ], JSON_UNESCAPED_UNICODE);
