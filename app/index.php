@@ -63,6 +63,14 @@ $cfgJson = json_encode([
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    .ani-em { width: 1.3em; height: 1.3em; vertical-align: -0.24em; display: inline-block; object-fit: contain; }
+    .quick-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .amt-input {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.75); color: var(--text); font-family: inherit; font-size: 14px;
+      margin-bottom: 10px; outline: none;
+    }
+    .amt-input:focus { border-color: var(--accent); }
     body {
       margin: 0;
       padding: 0 0 86px 0;
@@ -379,7 +387,22 @@ $cfgJson = json_encode([
 
     <!-- CARD TO CARD -->
     <section id="view-card" class="view">
-      <div class="section-title"><span>💳 افزایش موجودی (کارت به کارت)</span></div>
+      <div class="section-title"><span><img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f4b3/512.webp" alt="💳" onerror="this.replaceWith('💳')"> افزایش موجودی آنی (تایید خودکار پیامک)</span></div>
+      <div class="glass-card" style="margin-bottom:14px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px">
+          <img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/26a1/512.webp" alt="⚡" onerror="this.replaceWith('⚡')"> مبلغ شارژ کیف پول را انتخاب یا وارد کنید:
+        </div>
+        <div class="quick-grid">
+          <button class="btn btn-glass" onclick="startDirectCardPay(100000, null)">۱۰۰,۰۰۰ تومان</button>
+          <button class="btn btn-glass" onclick="startDirectCardPay(200000, null)">۲۰۰,۰۰۰ تومان</button>
+          <button class="btn btn-glass" onclick="startDirectCardPay(500000, null)">۵۰۰,۰۰۰ تومان</button>
+          <button class="btn btn-glass" onclick="startDirectCardPay(1000000, null)">۱,۰۰۰,۰۰۰ تومان</button>
+        </div>
+        <input id="customChargeAmt" class="amt-input" type="number" inputmode="numeric" placeholder="یا مبلغ دلخواه به تومان (مثلاً 150000)" />
+        <button class="btn btn-primary btn-block" onclick="startCustomCharge()">
+          <img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.webp" alt="🔥" onerror="this.replaceWith('🔥')"> صدور فاکتور پرداخت خودکار
+        </button>
+      </div>
       <div class="bank-card">
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.85">
           <span>کارت بانکی <?= $escTitle ?></span>
@@ -391,22 +414,16 @@ $cfgJson = json_encode([
           <strong id="cardOwnerDisplay">—</strong>
         </div>
       </div>
-      <button class="btn btn-primary btn-block" style="margin-bottom:12px" onclick="copyCard()">📋 کپی شماره کارت</button>
-      <div class="glass-card" style="font-size:12.5px;line-height:1.9;color:var(--muted);margin-bottom:14px">
-        <strong style="color:var(--text);display:block;margin-bottom:6px">📌 راهنمای شارژ سریع:</strong>
-        ۱. شماره کارت بالا را کپی کرده و مبلغ دلخواه را کارت‌به‌کارت کنید.<br/>
-        ۲. روی دکمه زیر بزنید و در ربات از بخش «💳 کیف پول و شارژ ← ➕ افزایش موجودی ← کارت به کارت» تصویر رسید را ارسال کنید.<br/>
-        ۳. پس از تایید، موجودی شما فوراً شارژ می‌شود.
-      </div>
-      <button class="btn btn-success btn-block" onclick="openBotForReceipt()">📤 ارسال رسید در ربات</button>
+      <button class="btn btn-glass btn-block" style="margin-bottom:10px" onclick="copyCard()">📋 کپی شماره کارت</button>
+      <button class="btn btn-success btn-block" onclick="openBotForReceipt()">📤 ارسال دستی فیش در ربات</button>
     </section>
   </main>
 
-  <!-- Service Detail Modal -->
+  <!-- Service Detail / Payment Modal -->
   <div id="serviceModal" class="modal-bg" onclick="if(event.target===this)closeModal()">
     <div class="modal-sheet">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-        <strong id="modalTitle" style="font-size:15px">جزئیات سرویس</strong>
+        <strong id="modalTitle" style="font-size:15px">جزئیات</strong>
         <button class="btn btn-glass" style="padding:6px 12px;font-size:12px" onclick="closeModal()">✖️</button>
       </div>
       <div id="modalBody"></div>
@@ -414,10 +431,10 @@ $cfgJson = json_encode([
   </div>
 
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico">🏠</span><span>خانه</span></button>
-    <button class="nav-btn" data-tab="buy" onclick="switchTab('buy')"><span class="ico">🛒</span><span>خرید</span></button>
-    <button class="nav-btn" data-tab="services" onclick="switchTab('services')"><span class="ico">📦</span><span>سرویس‌ها</span></button>
-    <button class="nav-btn" data-tab="card" onclick="switchTab('card')"><span class="ico">💳</span><span>کارت‌به‌کارت</span></button>
+    <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico"><img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/26a1/512.webp" alt="🏠" onerror="this.replaceWith('🏠')"></span><span>خانه</span></button>
+    <button class="nav-btn" data-tab="buy" onclick="switchTab('buy')"><span class="ico"><img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/512.webp" alt="🛒" onerror="this.replaceWith('🛒')"></span><span>خرید</span></button>
+    <button class="nav-btn" data-tab="services" onclick="switchTab('services')"><span class="ico"><img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f48e/512.webp" alt="📦" onerror="this.replaceWith('📦')"></span><span>سرویس‌ها</span></button>
+    <button class="nav-btn" data-tab="card" onclick="switchTab('card')"><span class="ico"><img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f4b3/512.webp" alt="💳" onerror="this.replaceWith('💳')"></span><span>شارژ</span></button>
   </nav>
 
   <div id="toast" class="toast"></div>
@@ -429,6 +446,12 @@ $cfgJson = json_encode([
 
     let AUTH_TOKEN = null;
     let SELECTED_COUNTRY = null;
+    let USER_BALANCE = 0;
+    let PAY_POLL_TIMER = null;
+
+    function aniEm(hex, fb) {
+      return `<img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/${hex}/512.webp" alt="${fb}" onerror="this.replaceWith('${fb}')">`;
+    }
 
     function fmtNum(n) { return Number(n || 0).toLocaleString('fa-IR'); }
     function toast(msg) {
@@ -515,6 +538,7 @@ $cfgJson = json_encode([
       const res = await api('user_info');
       if (res && res.status && res.obj) {
         const u = res.obj;
+        USER_BALANCE = Number(u.balance || 0);
         document.getElementById('balanceText').textContent = fmtNum(u.balance) + ' تومان';
         document.getElementById('statOrders').textContent = fmtNum(u.count_order);
         document.getElementById('statPayments').textContent = fmtNum(u.count_payment);
@@ -558,7 +582,7 @@ $cfgJson = json_encode([
       box.innerHTML = res.obj.map(p => `
         <div class="glass-card" style="margin-bottom:12px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <strong style="font-size:15px">💎 ${p.name}</strong>
+            <strong style="font-size:15px">${aniEm('1f48e', '💎')} ${p.name}</strong>
             <span class="badge badge-active">${fmtNum(p.price)} تومان</span>
           </div>
           <div style="font-size:12px;color:var(--muted);margin-bottom:12px;display:flex;gap:14px">
@@ -566,15 +590,26 @@ $cfgJson = json_encode([
             <span>⏳ مدت: ${Number(p.time_days) === 0 ? 'نامحدود' : p.time_days + ' روز'}</span>
           </div>
           ${p.description ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:12px">${p.description}</div>` : ''}
-          <button class="btn btn-primary btn-block" onclick="buyPlan('${countryId}', '${p.id}', '${p.name.replace(/'/g, "\\'")}', ${p.price})">
-            🛒 خرید فوری از کیف پول
-          </button>
+          <div style="display:grid;gap:8px">
+            <button class="btn btn-primary btn-block" onclick="buyPlan('${countryId}', '${p.id}', '${p.name.replace(/'/g, "\\'")}', ${p.price})">
+              ${aniEm('1f680', '🚀')} خرید فوری از کیف پول
+            </button>
+            <button class="btn btn-success btn-block" onclick="startDirectCardPay(${p.price}, { countryId: '${countryId}', serviceId: '${p.id}', name: '${p.name.replace(/'/g, "\\'")}', price: ${p.price} })">
+              ${aniEm('1f4b3', '💳')} پرداخت مستقیم کارت‌به‌کارت (تایید خودکار)
+            </button>
+          </div>
         </div>
       `).join('');
     }
 
     async function buyPlan(countryId, serviceId, name, price) {
-      if (!confirm(`آیا از خرید اشتراک «${name}» به مبلغ ${fmtNum(price)} تومان مطمئن هستید؟`)) return;
+      if (USER_BALANCE < Number(price)) {
+        const deficit = Math.max(10000, Number(price) - USER_BALANCE);
+        toast('💳 موجودی کافی نیست — در حال صدور فاکتور پرداخت مستقیم...');
+        startDirectCardPay(deficit, { countryId, serviceId, name, price });
+        return;
+      }
+      if (!confirm(`آیا از خرید اشتراک «${name}» به مبلغ ${fmtNum(price)} تومان از کیف پول مطمئن هستید؟`)) return;
       toast('⏳ در حال ساخت سرویس...');
       const res = await api('purchase', {}, 'POST', { country_id: countryId, service_id: serviceId });
       if (res && (res.success || res.status)) {
@@ -584,6 +619,83 @@ $cfgJson = json_encode([
       } else {
         toast('⛔️ ' + (res && (res.msg || res.message) ? (res.msg || res.message) : 'موجودی کافی نیست یا خطا رخ داد.'));
       }
+    }
+
+    function startCustomCharge() {
+      const val = Number((document.getElementById('customChargeAmt').value || '').replace(/\D/g, ''));
+      if (!val || val < 10000) {
+        toast('⚠️ حداقل مبلغ شارژ ۱۰,۰۰۰ تومان است.');
+        return;
+      }
+      startDirectCardPay(val, null);
+    }
+
+    async function startDirectCardPay(amount, directPlan) {
+      if (PAY_POLL_TIMER) { clearInterval(PAY_POLL_TIMER); PAY_POLL_TIMER = null; }
+      document.getElementById('serviceModal').classList.add('open');
+      document.getElementById('modalTitle').innerHTML = aniEm('1f4b3', '💳') + (directPlan ? ' پرداخت مستقیم و تحویل آنی' : ' شارژ خودکار کیف پول');
+      const body = document.getElementById('modalBody');
+      body.innerHTML = '<div class="loader">⏳ در حال صدور فاکتور با مبلغ یکتا...</div>';
+
+      const res = await api('card_invoice', {}, 'POST', { amount: Number(amount) });
+      if (!res || !res.status || !res.obj) {
+        body.innerHTML = '<div class="empty">⛔️ ' + ((res && res.msg) || 'خطا در صدور فاکتور') + '</div>';
+        return;
+      }
+      const inv = res.obj;
+      const cleanCardNum = String(inv.card_number || '').replace(/\D/g, '');
+      const fmtCardNum   = cleanCardNum ? cleanCardNum.replace(/(.{4})/g, '$1 ').trim() : inv.card_number;
+
+      body.innerHTML = `
+        <div class="glass-card" style="margin-bottom:12px">
+          ${directPlan ? `<div style="font-size:13px;margin-bottom:8px">${aniEm('1f48e', '💎')} پلن انتخابی: <b>${directPlan.name}</b></div>` : ''}
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">🧾 کد فاکتور: <b>${inv.order_id}</b> | ⏳ مهلت: <b>${inv.expire_min} دقیقه</b></div>
+          <div style="font-size:13px;color:#fbbf24;font-weight:700;margin-top:8px">⚠️ مبلغ دقیق جهت واریز (برای تایید خودکار پیامک):</div>
+          <div style="font-size:20px;font-weight:700;margin:8px 0;color:#10b981">${fmtNum(inv.unique_amount)} تومان</div>
+          <div style="font-size:12.5px;color:var(--muted)">معادل ریال: <b>${fmtNum(inv.rial_amount)} ریال</b></div>
+        </div>
+        <div class="bank-card" style="margin-bottom:12px">
+          <div style="font-size:12px;opacity:.85">💳 شماره کارت مقصد:</div>
+          <div class="card-num" style="font-size:18px;margin:10px 0">${fmtCardNum}</div>
+          <div style="font-size:13px">👤 به نام: <b>${inv.card_owner || '—'}</b></div>
+        </div>
+        <div class="quick-grid">
+          <button class="btn btn-primary" onclick="copyText('${cleanCardNum}', '✅ شماره کارت کپی شد!')">📋 کپی کارت</button>
+          <button class="btn btn-success" onclick="copyText('${inv.unique_amount}', '✅ مبلغ دقیق (تومان) کپی شد!')">📋 کپی مبلغ (تومان)</button>
+        </div>
+        <button class="btn btn-glass btn-block" style="margin-bottom:12px" onclick="copyText('${inv.rial_amount}', '✅ مبلغ دقیق (ریال) کپی شد!')">📋 کپی مبلغ به ریال (${fmtNum(inv.rial_amount)})</button>
+        <div id="payStatusBox" class="glass-card" style="text-align:center;font-size:12.5px;color:#38bdf8">
+          ${aniEm('26a1', '⚡')} در انتظار دریافت پیامک واریز بانک... (بررسی خودکار هر ۵ ثانیه)
+        </div>
+      `;
+
+      const checkNow = async () => {
+        const chk = await api('check_invoice', { order_id: inv.order_id });
+        if (chk && chk.status && chk.obj && String(chk.obj.payment_status).toLowerCase() === 'paid') {
+          if (PAY_POLL_TIMER) { clearInterval(PAY_POLL_TIMER); PAY_POLL_TIMER = null; }
+          USER_BALANCE = Number(chk.obj.balance || USER_BALANCE);
+          loadUserInfo();
+          const stBox = document.getElementById('payStatusBox');
+          if (directPlan) {
+            if (stBox) stBox.innerHTML = aniEm('2705', '✅') + ' پرداخت تایید شد! در حال ساخت و تحویل خودکار سرویس...';
+            const pr = await api('purchase', {}, 'POST', { country_id: directPlan.countryId, service_id: directPlan.serviceId });
+            if (pr && (pr.success || pr.status)) {
+              toast('✅ پرداخت تایید و سرویس شما ساخته شد!');
+              closeModal();
+              loadUserInfo();
+              switchTab('services');
+            } else {
+              if (stBox) stBox.innerHTML = '✅ کیف پول شارژ شد! روی دکمه خرید بزنید.';
+            }
+          } else {
+            if (stBox) stBox.innerHTML = aniEm('2705', '✅') + ' <b>پرداخت تایید شد و کیف پول شما شارژ گردید!</b>';
+            toast('✅ کیف پول شما با موفقیت شارژ شد!');
+            setTimeout(() => closeModal(), 1600);
+          }
+        }
+      };
+
+      PAY_POLL_TIMER = setInterval(checkNow, 5000);
     }
 
     async function loadServices() {
@@ -660,7 +772,10 @@ $cfgJson = json_encode([
       body.innerHTML = html;
     }
 
-    function closeModal() { document.getElementById('serviceModal').classList.remove('open'); }
+    function closeModal() {
+      if (PAY_POLL_TIMER) { clearInterval(PAY_POLL_TIMER); PAY_POLL_TIMER = null; }
+      document.getElementById('serviceModal').classList.remove('open');
+    }
     // Trigger cinematic KASHINET split-open animation
     setTimeout(() => {
       const sp = document.getElementById('kashiSplash');

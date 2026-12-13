@@ -1179,6 +1179,84 @@ function mini_purchase(array $data, string $method): void
     ));
 }
 
+function mini_card_invoice(array $data, string $method): void
+{
+    global $pdo, $setting;
+    if ($method !== 'POST') {
+        sendJsonResponse(false, 'Method invalid; must be POST', []);
+    }
+    $amount = (int) ($data['amount'] ?? 0);
+    if ($amount < 10000) {
+        sendJsonResponse(false, 'حداقل مبلغ پرداخت ۱۰,۰۰۰ تومان است.', []);
+    }
+    $cardNumber = trim((string) (config_get('pay', 'cardnumber') ?? ''));
+    $cardOwner  = trim((string) (config_get('pay', 'namecard') ?? ''));
+    if ($cardNumber === '') {
+        sendJsonResponse(false, 'شماره کارت فروشگاه هنوز تنظیم نشده است.', []);
+    }
+
+    $expireMin = max(5, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
+    $cutoff    = date('Y/m/d H:i:s', time() - (($expireMin * 60) + 120));
+
+    $uniqueAmount = $amount + random_int(101, 999);
+    for ($i = 0; $i < 40; $i++) {
+        $cand = $amount + random_int(101, 999);
+        $chk = $pdo->prepare(
+            "SELECT 1 FROM payment_report
+             WHERE payment_Status IN ('Unpaid', 'waiting')
+               AND Payment_Method = 'cart to cart'
+               AND price = ?
+               AND time >= ?
+             LIMIT 1"
+        );
+        $chk->execute([$cand, $cutoff]);
+        if (!$chk->fetchColumn()) {
+            $uniqueAmount = $cand;
+            break;
+        }
+    }
+
+    $orderId = 'MA' . date('ymd') . strtoupper(bin2hex(random_bytes(3)));
+    $nowStr  = date('Y/m/d H:i:s');
+
+    $ins = $pdo->prepare(
+        "INSERT INTO payment_report (time, id_user, id_order, price, payment_Status, Payment_Method, dec_not_confirmed)
+         VALUES (?, ?, ?, ?, 'Unpaid', 'cart to cart', 'فاکتور مینی‌اپ (تایید خودکار پیامک)')"
+    );
+    $ins->execute([$nowStr, $data['user_id'], $orderId, $uniqueAmount]);
+    clearSelectCache('payment_report');
+
+    sendJsonResponse(true, 'ok', [
+        'order_id'      => $orderId,
+        'base_amount'   => $amount,
+        'unique_amount' => $uniqueAmount,
+        'rial_amount'   => $uniqueAmount * 10,
+        'card_number'   => $cardNumber,
+        'card_owner'    => $cardOwner,
+        'expire_min'    => $expireMin,
+    ]);
+}
+
+function mini_check_invoice(array $data, string $method): void
+{
+    global $pdo;
+    $orderId = trim((string) ($_GET['order_id'] ?? ($data['order_id'] ?? '')));
+    if ($orderId === '') {
+        sendJsonResponse(false, 'order_id required', []);
+    }
+    $st = $pdo->prepare('SELECT payment_Status, price FROM payment_report WHERE id_order = ? AND id_user = ? LIMIT 1');
+    $st->execute([$orderId, $data['user_id']]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        sendJsonResponse(false, 'Invoice not found', []);
+    }
+    $u = select('user', 'Balance', 'id', $data['user_id'], 'select');
+    sendJsonResponse(true, 'ok', [
+        'payment_status' => (string) $row['payment_Status'],
+        'balance'        => (int) ($u['Balance'] ?? 0),
+    ]);
+}
+
 match ($action) {
     'invoices' => mini_invoices($data, $method),
     'service' => mini_service($data, $method),
@@ -1189,6 +1267,8 @@ match ($action) {
     'services' => mini_services($data, $method),
     'custom_price' => mini_custom_price($data, $method),
     'purchase' => mini_purchase($data, $method),
+    'card_invoice' => mini_card_invoice($data, $method),
+    'check_invoice' => mini_check_invoice($data, $method),
     default => sendJsonResponse(false, "Action Invalid", []),
 };
 
