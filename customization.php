@@ -1734,8 +1734,112 @@ if (!function_exists('khashiHandleSubConfigExtract')) {
      */
     function khashiHandleSubConfigExtract($datain, $from_id): bool
     {
-        global $ManagePanel, $admin_ids;
-        if (!is_string($datain) || !preg_match('/^khashi_subcfg_([a-zA-Z0-9_-]+)$/', $datain, $m)) {
+        global $ManagePanel, $admin_ids, $domainhosts, $message_id;
+        if (!is_string($datain)) {
+            return false;
+        }
+
+        // 1) One-Click Deep-Link Step 1: Ask OS (Android vs iPhone)
+        if (preg_match('/^khashi_onelink_([a-zA-Z0-9_-]+)$/', $datain, $om)) {
+            $invoiceId = $om[1];
+            $invoice = select("invoice", "*", "id_invoice", $invoiceId, "select");
+            if (!is_array($invoice) || ((string) $invoice['id_user'] !== (string) $from_id && !in_array($from_id, $admin_ids))) {
+                sendmessage($from_id, "⛔️ سرویس مورد نظر یافت نشد.", null, 'HTML');
+                return true;
+            }
+            $osKb = json_encode([
+                'inline_keyboard' => [
+                    [
+                        ['text' => '🤖 اندروید (Android)', 'callback_data' => "khashi_os_android_{$invoiceId}", 'style' => 'success'],
+                        ['text' => '🍎 آیفون (iOS)', 'callback_data' => "khashi_os_ios_{$invoiceId}", 'style' => 'primary'],
+                    ],
+                    [
+                        ['text' => '🔙 جزئیات سرویس', 'callback_data' => "product_{$invoiceId}"],
+                        ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'],
+                    ],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+            sendmessage(
+                $from_id,
+                "📲 <b>اتصال خودکار تک‌کلیکی به اپ VPN</b>\n\n"
+                . "👤 سرویس: <code>" . htmlspecialchars((string) $invoice['username'], ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+                . "لطفاً سیستم‌عامل گوشی خود را انتخاب کنید تا دکمه‌های افزودن مستقیم به اپلیکیشن برایتان نمایش داده شود 👇",
+                $osKb,
+                'HTML'
+            );
+            return true;
+        }
+
+        // 2) One-Click Deep-Link Step 2: OS-specific VPN app deep-link buttons
+        if (preg_match('/^khashi_os_(android|ios)_([a-zA-Z0-9_-]+)$/', $datain, $dm)) {
+            $os        = $dm[1];
+            $invoiceId = $dm[2];
+            $invoice   = select("invoice", "*", "id_invoice", $invoiceId, "select");
+            if (!is_array($invoice) || ((string) $invoice['id_user'] !== (string) $from_id && !in_array($from_id, $admin_ids))) {
+                sendmessage($from_id, "⛔️ سرویس مورد نظر یافت نشد.", null, 'HTML');
+                return true;
+            }
+            $dataUser = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
+            $subUrl   = is_array($dataUser) ? trim((string) ($dataUser['subscription_url'] ?? '')) : '';
+            if ($subUrl === '') {
+                sendmessage($from_id, "⚠️ لینک سابسکریپشن این سرویس یافت نشد.", null, 'HTML');
+                return true;
+            }
+
+            $domainClean = preg_replace('#^https?://#i', '', rtrim((string) $domainhosts, '/'));
+            $svcName     = (string) ($invoice['username'] ?: 'KashiNet');
+            $makeOpen    = static fn(string $appKey): string =>
+                "https://{$domainClean}/sub/open.php?app={$appKey}&url=" . rawurlencode($subUrl) . "&name=" . rawurlencode($svcName);
+
+            if ($os === 'android') {
+                $osTitle = '🤖 اندروید (Android)';
+                $appRows = [
+                    [
+                        ['text' => '⚡ افزودن در Happ (پیشنهادی)', 'url' => $makeOpen('happ'), 'style' => 'success'],
+                    ],
+                    [
+                        ['text' => '🚀 افزودن در Hiddify', 'url' => $makeOpen('hiddify'), 'style' => 'primary'],
+                        ['text' => '🔷 افزودن در v2rayNG', 'url' => $makeOpen('v2rayng'), 'style' => 'primary'],
+                    ],
+                    [
+                        ['text' => '📦 افزودن در V2Box', 'url' => $makeOpen('v2box'), 'style' => 'primary'],
+                    ],
+                ];
+            } else {
+                $osTitle = '🍎 آیفون (iOS)';
+                $appRows = [
+                    [
+                        ['text' => '⚡ افزودن در Happ (پیشنهادی)', 'url' => $makeOpen('happ'), 'style' => 'success'],
+                    ],
+                    [
+                        ['text' => '🍎 افزودن در Streisand', 'url' => $makeOpen('streisand'), 'style' => 'primary'],
+                        ['text' => '📦 افزودن در V2Box', 'url' => $makeOpen('v2box'), 'style' => 'primary'],
+                    ],
+                    [
+                        ['text' => '🚀 افزودن در Hiddify', 'url' => $makeOpen('hiddify'), 'style' => 'primary'],
+                        ['text' => '✈️ Shadowrocket', 'url' => $makeOpen('shadowrocket'), 'style' => 'primary'],
+                    ],
+                ];
+            }
+
+            $appRows[] = [
+                ['text' => '📋 کپی لینک اشتراک', 'copy_text' => ['text' => $subUrl], 'style' => 'success'],
+            ];
+            $appRows[] = [
+                ['text' => '🔄 تغییر سیستم‌عامل', 'callback_data' => "khashi_onelink_{$invoiceId}"],
+                ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser', 'style' => 'success'],
+            ];
+
+            $msgTxt = "📲 <b>اتصال خودکار تک‌کلیکی — {$osTitle}</b>\n\n"
+                . "👤 سرویس: <code>" . htmlspecialchars($svcName, ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "🔗 لینک اشتراک:\n<code>" . htmlspecialchars($subUrl, ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+                . "کافی است روی نام اپلیکیشن نصب‌شده روی گوشی خود بزنید تا سابسکریپشن <b>به‌صورت خودکار</b> وارد برنامه شود 👇";
+
+            Editmessagetext($from_id, $message_id, $msgTxt, json_encode(['inline_keyboard' => $appRows], JSON_UNESCAPED_UNICODE));
+            return true;
+        }
+
+        if (!preg_match('/^khashi_subcfg_([a-zA-Z0-9_-]+)$/', $datain, $m)) {
             return false;
         }
         $invoiceId = $m[1];

@@ -2609,8 +2609,13 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
         !empty($sub_link)
         && !in_array($panel_info['type'] ?? '', ['Manualsale', 'WGDashboard', 'ibsng', 'mikrotik'], true)
     ) {
+        if (!empty($invoice_id)) {
+            $finalRows[] = [
+                ['text' => '📲 اتصال خودکار تک‌کلیکی (اندروید / آیفون)', 'callback_data' => "khashi_onelink_{$invoice_id}", 'style' => 'success'],
+            ];
+        }
         $finalRows[] = [
-            ['text' => '📋 کپی لینک اشتراک', 'copy_text' => ['text' => (string) $sub_link], 'style' => 'success'],
+            ['text' => '📋 کپی لینک اشتراک', 'copy_text' => ['text' => (string) $sub_link], 'style' => 'primary'],
         ];
         if (!empty($invoice_id)) {
             $finalRows[] = [
