@@ -18,7 +18,8 @@ RewriteCond %{REQUEST_FILENAME}.php -f
 
 RewriteRule ^([^/]+)$ $1.php [L]
 
-RewriteCond %{REQUEST_URI} !sms_webhook\.php$ [NC]
+RewriteCond %{REQUEST_METHOD} !POST [NC]
+RewriteCond %{REQUEST_URI} !(sms_webhook|verify|miniapp)\.php$ [NC]
 RewriteCond %{THE_REQUEST} \s/+(.+?)\.php[\s?] [NC]
 
 RewriteRule ^ /%1 [R=301,L]

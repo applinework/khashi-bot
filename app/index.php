@@ -461,7 +461,7 @@ $cfgJson = json_encode([
     }
 
     async function api(action, params = {}, method = 'GET', body = null) {
-      const url = new URL('../api/miniapp.php', window.location.href);
+      const url = new URL('../api/miniapp', window.location.href);
       url.searchParams.set('actions', action);
       Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
       const opts = { method, headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN } };
@@ -489,9 +489,12 @@ $cfgJson = json_encode([
             '⚠️ لطفاً این مینی‌اپ را از داخل ربات تلگرام <b>' + CFG.title + '</b> باز کنید.';
           return;
         }
-        const vRes = await fetch('../api/verify.php', {
+        const vRes = await fetch('../api/verify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Init-Data': initData
+          },
           body: JSON.stringify({ initData })
         });
         const vJson = await vRes.json();
