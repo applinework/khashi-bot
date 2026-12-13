@@ -3191,10 +3191,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     $output_config_link = "";
     $config = "";
-    $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
-    if ($marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
+    $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? trim((string) ($dataoutput['subscription_url'] ?? '')) : "";
+    if (empty($output_config_link) && $marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
         for ($i = 0; $i < count($dataoutput['configs']); ++$i) {
-            $output_config_link .= "\n" . $dataoutput['configs'][$i];
+            $config .= "\n" . $dataoutput['configs'][$i];
         }
     }
 
@@ -4810,11 +4810,11 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $Status = "active";
         $stmt->execute([$from_id, $randomString, $username_acc, $date, $user['Processing_value'], $info_product['name_product'], $single_price, $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $notifctions]);
         $config = "";
-        $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
-        if ($marzban_list_get['config'] == "onconfig") {
+        $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? trim((string) ($dataoutput['subscription_url'] ?? '')) : "";
+        if (empty($output_config_link) && $marzban_list_get['config'] == "onconfig") {
             if (is_array($dataoutput['configs'])) {
                 foreach ($dataoutput['configs'] as $configs) {
-                    $config .= $configs;
+                    $config .= "\n" . $configs;
                 }
             }
         }
