@@ -1186,6 +1186,21 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             unset($keyboarddate['Extra_volume']);
         $tempArray = [];
         $keyboardsetting = ['inline_keyboard' => []];
+        if (
+            !empty($nameloc['id_invoice'])
+            && !in_array($marzban['type'] ?? '', ['Manualsale', 'WGDashboard', 'ibsng', 'mikrotik'], true)
+        ) {
+            $keyboardsetting['inline_keyboard'][] = [
+                ['text' => '📲 اتصال خودکار تک‌کلیکی (اندروید / آیفون)', 'callback_data' => "khashi_onelink_{$nameloc['id_invoice']}", 'style' => 'success'],
+            ];
+            $subQuick = !empty($DataUserOut['subscription_url']) ? trim((string) $DataUserOut['subscription_url']) : '';
+            if ($subQuick !== '') {
+                $keyboardsetting['inline_keyboard'][] = [
+                    ['text' => '📋 کپی لینک اشتراک', 'copy_text' => ['text' => $subQuick], 'style' => 'primary'],
+                    ['text' => '🔑 دریافت کانفیگ‌ها', 'callback_data' => "khashi_subcfg_{$nameloc['id_invoice']}", 'style' => 'primary'],
+                ];
+            }
+        }
         foreach ($keyboarddate as $keyboardtext) {
             $tempArray[] = ['text' => $keyboardtext['text'], 'callback_data' => $keyboardtext['callback_data'] . $username];
             if (count($tempArray) == 2 or $keyboardtext['text'] == $textbotlang['users']['status']['btnRefresh']) {
@@ -1269,10 +1284,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $bakinfos = json_encode([
             'inline_keyboard' => [
                 [
+                    ['text' => '📲 اتصال خودکار تک‌کلیکی (اندروید / آیفون)', 'callback_data' => "khashi_onelink_{$nameloc['id_invoice']}", 'style' => 'success'],
+                ],
+                [
+                    ['text' => '📋 کپی لینک اشتراک', 'copy_text' => ['text' => (string) $subscriptionurl], 'style' => 'primary'],
+                ],
+                [
                     ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "productcheckdata"],
                 ]
             ]
-        ]);
+        ], JSON_UNESCAPED_UNICODE);
         update("user", "Processing_value", $nameloc['username'], "id", $from_id);
         $subscriptionurl = $DataUserOut['subscription_url'];
         $randomString = bin2hex(random_bytes(3));
@@ -1282,7 +1303,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             sendmessage($from_id, $textsub, $bakinfos, 'HTML');
             return;
         }
-        addBackgroundImage($urlimage, $qrCode, 'images.jpg');
         telegram('sendphoto', [
             'chat_id' => $from_id,
             'photo' => new CURLFile($urlimage),
