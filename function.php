@@ -2515,7 +2515,7 @@ function createqrcode($contents)
         encoding: new Encoding('UTF-8'),
         errorCorrectionLevel: ErrorCorrectionLevel::High,
         size: 500,
-        margin: 10,
+        margin: 24,
     );
 
     try {
@@ -2606,13 +2606,17 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     }
     $finalRows = [];
     if (
-        !empty($invoice_id)
-        && !empty($sub_link)
+        !empty($sub_link)
         && !in_array($panel_info['type'] ?? '', ['Manualsale', 'WGDashboard', 'ibsng', 'mikrotik'], true)
     ) {
         $finalRows[] = [
-            ['text' => '🔑 دریافت کانفیگ‌ها (استخراج از ساب)', 'callback_data' => "khashi_subcfg_{$invoice_id}", 'style' => 'primary'],
+            ['text' => '📋 کپی لینک اشتراک', 'copy_text' => ['text' => (string) $sub_link], 'style' => 'success'],
         ];
+        if (!empty($invoice_id)) {
+            $finalRows[] = [
+                ['text' => '🔑 دریافت کانفیگ‌ها (استخراج از ساب)', 'callback_data' => "khashi_subcfg_{$invoice_id}", 'style' => 'primary'],
+            ];
+        }
     }
     foreach ($existingKb['inline_keyboard'] as $r) {
         $finalRows[] = $r;
@@ -2626,15 +2630,14 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     if (isTelegramChatIdEmpty($user_id)) {
         return;
     }
-    $STATUS_SEND_MESSAGE_PHOTO = $panel_info['config'] == "onconfig" && (is_array($config) ? count($config) : 0) != 1 ? false : true;
+    // Always prioritize subscription link for the QR code; fall back to first config if no sublink
     $out_put_qrcode = "";
-    if ($panel_info['sublink'] == "onsublink" && $panel_info['config']) {
-        $out_put_qrcode = $sub_link;
-    } elseif ($panel_info['sublink'] == "onsublink") {
-        $out_put_qrcode = $sub_link;
-    } elseif ($panel_info['config'] == "onconfig") {
-        $out_put_qrcode = $config[0];
+    if (!empty($sub_link) && is_string($sub_link)) {
+        $out_put_qrcode = trim($sub_link);
+    } elseif (is_array($config) && !empty($config[0]) && is_string($config[0])) {
+        $out_put_qrcode = trim($config[0]);
     }
+    $STATUS_SEND_MESSAGE_PHOTO = ($out_put_qrcode !== '');
     if ($STATUS_SEND_MESSAGE_PHOTO) {
         if ($panel_info['type'] == "WGDashboard") {
             $urlimage = qrTempPath("{$panel_info['inboundid']}_{$invoice_id}.conf");
@@ -2655,15 +2658,27 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
             $qrCode = createqrcode($out_put_qrcode);
             $photoSent = false;
             if ($qrCode !== null && @file_put_contents($urlimage, $qrCode->getString()) !== false) {
-                addBackgroundImage($urlimage, $qrCode, $image);
-                $response = telegram('sendphoto', [
-                    'chat_id' => $user_id,
-                    'photo' => new CURLFile($urlimage),
-                    'reply_markup' => $reply_markup,
-                    'caption' => $caption,
-                    'parse_mode' => "HTML",
-                ]);
-                $photoSent = is_array($response) && !empty($response['ok']);
+                $plainLen = mb_strlen(strip_tags((string) $caption), 'UTF-8');
+                if ($plainLen <= 1000) {
+                    $response = telegram('sendphoto', [
+                        'chat_id' => $user_id,
+                        'photo' => new CURLFile($urlimage),
+                        'reply_markup' => $reply_markup,
+                        'caption' => $caption,
+                        'parse_mode' => "HTML",
+                    ]);
+                    $photoSent = is_array($response) && !empty($response['ok']);
+                } else {
+                    // Caption exceeds Telegram's 1024-char photo limit: send crisp QR first, then full caption + buttons
+                    $qrResp = telegram('sendphoto', [
+                        'chat_id' => $user_id,
+                        'photo' => new CURLFile($urlimage),
+                        'caption' => "📱 <b>کیوآرکد لینک اشتراک شما</b>\n\n🔗 <code>" . htmlspecialchars($out_put_qrcode, ENT_QUOTES, 'UTF-8') . "</code>",
+                        'parse_mode' => "HTML",
+                    ]);
+                    sendmessage($user_id, $caption, $reply_markup, 'HTML');
+                    $photoSent = is_array($qrResp) && !empty($qrResp['ok']);
+                }
                 @unlink($urlimage);
             }
             if (!$photoSent) {
