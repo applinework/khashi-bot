@@ -1271,6 +1271,160 @@ function mini_check_invoice(array $data, string $method): void
     ]);
 }
 
+function mini_extend_service(array $data, string $method): void
+{
+    global $pdo, $ManagePanel;
+    if ($method !== 'POST') {
+        sendJsonResponse(false, 'Method invalid; must be POST', []);
+    }
+    $username = trim((string) ($data['username'] ?? ''));
+    if ($username === '') {
+        sendJsonResponse(false, 'نام کاربری سرویس نامعتبر است.', []);
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM invoice WHERE username = ? AND id_user = ? ORDER BY id_invoice DESC LIMIT 1');
+    $stmt->execute([$username, $data['user_id']]);
+    $inv = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$inv) {
+        sendJsonResponse(false, 'سرویس مورد نظر یافت نشد.', []);
+    }
+
+    $panel = select('marzban_panel', '*', 'name_panel', $inv['Service_location'], 'select');
+    if (!$panel || ($panel['status_extend'] ?? '') === 'off_extend') {
+        sendJsonResponse(false, 'تمدید برای این سرور غیرفعال است.', []);
+    }
+
+    $pStmt = $pdo->prepare('SELECT * FROM product WHERE name_product = ? AND (Location = ? OR Location = "/all") LIMIT 1');
+    $pStmt->execute([$inv['name_product'], $inv['Service_location']]);
+    $prod = $pStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$prod) {
+        $pStmt2 = $pdo->prepare('SELECT * FROM product WHERE Location = ? OR Location = "/all" ORDER BY price_product ASC LIMIT 1');
+        $pStmt2->execute([$inv['Service_location']]);
+        $prod = $pStmt2->fetch(PDO::FETCH_ASSOC);
+    }
+    if (!$prod) {
+        sendJsonResponse(false, 'پلن تمدید برای این سرویس یافت نشد.', []);
+    }
+
+    $price = (int) ($prod['price_product'] ?? 0);
+    $uRow  = select('user', '*', 'id', $data['user_id'], 'select');
+    $bal   = (int) ($uRow['Balance'] ?? 0);
+
+    if ($price > 0 && $bal < $price) {
+        sendJsonResponse(false, 'موجودی کیف پول برای تمدید کافی نیست.', [
+            'need_charge' => true,
+            'price'       => $price,
+            'balance'     => $bal,
+            'deficit'     => max(10000, $price - $bal),
+        ]);
+    }
+
+    if ($price > 0) {
+        $upd = $pdo->prepare('UPDATE user SET Balance = Balance - ? WHERE id = ? AND Balance >= ?');
+        $upd->execute([$price, $data['user_id'], $price]);
+        if ($upd->rowCount() === 0) {
+            sendJsonResponse(false, 'موجودی کیف پول کافی نیست.', ['need_charge' => true, 'price' => $price, 'deficit' => $price]);
+        }
+    }
+
+    $extend = $ManagePanel->extend(
+        $panel['Methodextend'],
+        $prod['Volume_constraint'],
+        $prod['Service_time'],
+        $inv['username'],
+        $prod['code_product'],
+        $panel['code_panel']
+    );
+
+    if (empty($extend['status'])) {
+        if ($price > 0) {
+            addBalance($data['user_id'], $price);
+        }
+        sendJsonResponse(false, 'خطا در تمدید سرویس از سمت پنل. مبلغ به کیف پول بازگشت داده شد.', []);
+    }
+
+    update('invoice', 'Status', 'active', 'id_invoice', $inv['id_invoice']);
+    sendJsonResponse(true, 'سرویس شما با موفقیت تمدید شد!', [
+        'username' => $inv['username'],
+        'price'    => $price,
+    ]);
+}
+
+function mini_test_account(array $data, string $method): void
+{
+    global $pdo, $ManagePanel, $textbotlang;
+    if ($method !== 'POST') {
+        sendJsonResponse(false, 'Method invalid; must be POST', []);
+    }
+    $uRow = select('user', '*', 'id', $data['user_id'], 'select');
+    if (!$uRow) {
+        sendJsonResponse(false, 'کاربر یافت نشد.', []);
+    }
+    $limitTest = (int) ($uRow['limit_usertest'] ?? 0);
+    if ($limitTest <= 0) {
+        sendJsonResponse(false, 'سهمیه دریافت اکانت تست رایگان شما به پایان رسیده است.', []);
+    }
+
+    $countryId = trim((string) ($data['country_id'] ?? ''));
+    if ($countryId !== '') {
+        $panel = select('marzban_panel', '*', 'code_panel', $countryId, 'select');
+    } else {
+        $st = $pdo->query("SELECT * FROM marzban_panel WHERE status = 'active' AND statusTest = 'ontestshow' LIMIT 1");
+        $panel = $st ? $st->fetch(PDO::FETCH_ASSOC) : null;
+    }
+    if (!$panel || ($panel['statusTest'] ?? '') !== 'ontestshow') {
+        sendJsonResponse(false, 'در حال حاضر سرور فعالی برای اکانت تست رایگان تنظیم نشده است.', []);
+    }
+
+    $newLimit = $limitTest - 1;
+    update('user', 'limit_usertest', $newLimit, 'id', $data['user_id']);
+
+    $randomString = bin2hex(random_bytes(4));
+    $usernameAc   = strtolower(generateUsername($data['user_id'], $panel['MethodUsername'], $uRow['username'] ?? '', $randomString, '', $panel['namecustom'] ?? '', $uRow['namecustom'] ?? ''));
+    $existing     = $ManagePanel->DataUser($panel['name_panel'], $usernameAc);
+    if (isset($existing['username']) || rowExists('invoice', 'username', $usernameAc)) {
+        $usernameAc = rand(100000, 999999) . '_' . $usernameAc;
+    }
+
+    $datac = [
+        'expire'     => strtotime('+' . (int) ($panel['time_usertest'] ?: 1) . ' hours'),
+        'data_limit' => ((int) ($panel['val_usertest'] ?: 100)) * 1048576,
+        'from_id'    => $data['user_id'],
+        'username'   => $uRow['username'] ?? '',
+        'type'       => 'usertest',
+    ];
+
+    $out = $ManagePanel->createUser($panel['name_panel'], 'usertest', $usernameAc, $datac);
+    if (empty($out['status'])) {
+        update('user', 'limit_usertest', $limitTest, 'id', $data['user_id']);
+        sendJsonResponse(false, 'خطا در ساخت اکانت تست: ' . ($out['msg'] ?? 'نامشخص'), []);
+    }
+
+    $notif = json_encode(['volume' => false, 'time' => false, 'hold' => false]);
+    $ins = $pdo->prepare(
+        "INSERT IGNORE INTO invoice (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, notifctions)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'active', ?)"
+    );
+    $ins->execute([
+        $data['user_id'],
+        $randomString,
+        $out['username'] ?? $usernameAc,
+        time(),
+        $panel['name_panel'],
+        $textbotlang['common']['labels']['testService1'] ?? 'تست',
+        (int) ($panel['val_usertest'] ?: 100),
+        (int) ($panel['time_usertest'] ?: 1),
+        $notif,
+    ]);
+
+    sendJsonResponse(true, 'اکانت تست رایگان شما با موفقیت ساخته شد!', [
+        'username'         => $out['username'] ?? $usernameAc,
+        'subscription_url' => (string) ($out['subscription_url'] ?? ''),
+        'volume_mb'        => (int) ($panel['val_usertest'] ?: 100),
+        'hours'            => (int) ($panel['time_usertest'] ?: 1),
+    ]);
+}
+
 match ($action) {
     'invoices' => mini_invoices($data, $method),
     'service' => mini_service($data, $method),
@@ -1283,6 +1437,8 @@ match ($action) {
     'purchase' => mini_purchase($data, $method),
     'card_invoice' => mini_card_invoice($data, $method),
     'check_invoice' => mini_check_invoice($data, $method),
+    'extend_service' => mini_extend_service($data, $method),
+    'test_account' => mini_test_account($data, $method),
     default => sendJsonResponse(false, "Action Invalid", []),
 };
 

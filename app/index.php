@@ -383,6 +383,13 @@ $cfgJson = json_encode([
         </div>
         <span class="badge badge-active">خرید</span>
       </div>
+      <div class="list-item" onclick="requestTestAccount()">
+        <div>
+          <div class="item-title"><?= ani_em('1f381', '🎁') ?> دریافت اکانت تست رایگان</div>
+          <div class="item-sub">تست سرعت و کیفیت سرورها قبل از خرید اشتراک</div>
+        </div>
+        <span class="badge badge-active">رایگان</span>
+      </div>
     </section>
 
     <!-- BUY -->
@@ -579,10 +586,10 @@ $cfgJson = json_encode([
       box.innerHTML = res.obj.map(c => `
         <div class="list-item" onclick="loadProducts('${c.id}', '${c.name.replace(/'/g, "\\'")}')">
           <div>
-            <div class="item-title">🌍 ${c.name}</div>
-            <div class="item-sub">انتخاب این لوکیشن و مشاهده پلن‌ها</div>
+            <div class="item-title">${aniEm('1f680', '🌍')} ${c.name}</div>
+            <div class="item-sub">🟢 آنلاین و پرسرعت · مشاهده پلن‌های این سرور</div>
           </div>
-          <span class="badge badge-accent">انتخاب ◀️</span>
+          <span class="badge badge-active">🟢 آنلاین</span>
         </div>
       `).join('');
     }
@@ -763,16 +770,34 @@ $cfgJson = json_encode([
             <span>کل حجم: <b>${total > 0 ? total.toFixed(1) + ' GB' : 'نامحدود'}</b></span>
           </div>
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-          <div style="font-size:12px;color:var(--muted)">⏳ تاریخ انقضا: <b>${d.expire || 'نامحدود'}</b></div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:12px">⏳ تاریخ انقضا: <b>${d.expire || 'نامحدود'}</b></div>
+          <button class="btn btn-success btn-block" onclick="extendService('${username.replace(/'/g, "\\'")}')">
+            ${aniEm('26a1', '🔄')} تمدید فوری این سرویس
+          </button>
         </div>
       `;
       if (subItem && subItem.value) {
+        const subEsc = subItem.value.replace(/'/g, "\\'");
+        const openBase = (CFG.apiBase || '../api').replace(/\/api$/, '') + '/sub/open.php';
+        const mkApp = (app) => `${openBase}?app=${app}&url=${encodeURIComponent(subItem.value)}&name=${encodeURIComponent(username)}`;
+        const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=12&data=${encodeURIComponent(subItem.value)}`;
         html += `
-          <div style="font-size:13px;font-weight:700;margin-bottom:6px">🔗 لینک سابسکریپشن:</div>
+          <div class="glass-card" style="text-align:center;margin-bottom:12px">
+            <img src="${qrSrc}" alt="QR Code" style="width:190px;height:190px;border-radius:14px;background:#fff;padding:6px;margin-bottom:10px" />
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px">${aniEm('1f680', '📲')} اتصال خودکار تک‌کلیکی به اپ VPN:</div>
+            <div class="quick-grid" style="margin-bottom:8px">
+              <a class="btn btn-success" style="text-decoration:none;font-size:12px" href="${mkApp('happ')}" target="_blank">⚡ Happ (پیشنهادی)</a>
+              <a class="btn btn-primary" style="text-decoration:none;font-size:12px" href="${mkApp('hiddify')}" target="_blank">🚀 Hiddify</a>
+              <a class="btn btn-primary" style="text-decoration:none;font-size:12px" href="${mkApp('v2box')}" target="_blank">📦 V2Box</a>
+              <a class="btn btn-primary" style="text-decoration:none;font-size:12px" href="${mkApp('streisand')}" target="_blank">🍎 Streisand</a>
+              <a class="btn btn-glass" style="text-decoration:none;font-size:12px" href="${mkApp('v2rayng')}" target="_blank">🔷 v2rayNG</a>
+              <a class="btn btn-glass" style="text-decoration:none;font-size:12px" href="${mkApp('shadowrocket')}" target="_blank">✈️ Shadowrocket</a>
+            </div>
+            <button class="btn btn-primary btn-block" onclick="copyText('${subEsc}', '✅ لینک سابسکریپشن کپی شد!')">
+              📋 کپی لینک سابسکریپشن
+            </button>
+          </div>
           <div class="code-box">${subItem.value}</div>
-          <button class="btn btn-primary btn-block" style="margin-bottom:14px" onclick="copyText('${subItem.value.replace(/'/g, "\\'")}', '✅ لینک سابسکریپشن کپی شد!')">
-            📋 کپی لینک سابسکریپشن
-          </button>
         `;
       }
       if (rawConfigs.length) {
@@ -788,6 +813,35 @@ $cfgJson = json_encode([
         });
       }
       body.innerHTML = html;
+    }
+
+    async function extendService(username) {
+      if (!confirm(`آیا از تمدید فوری سرویس «${username}» مطمئن هستید؟`)) return;
+      toast('⏳ در حال تمدید سرویس...');
+      const res = await api('extend_service', {}, 'POST', { username });
+      if (res && res.status) {
+        toast('✅ ' + (res.msg || 'سرویس با موفقیت تمدید شد!'));
+        loadUserInfo();
+        openServiceDetail(username);
+      } else if (res && res.obj && res.obj.need_charge) {
+        toast('💳 موجودی کافی نیست — صدور فاکتور پرداخت مستقیم...');
+        startDirectCardPay(res.obj.deficit || res.obj.price, null);
+      } else {
+        toast('⛔️ ' + ((res && res.msg) || 'خطا در تمدید سرویس'));
+      }
+    }
+
+    async function requestTestAccount() {
+      toast('⏳ در حال ساخت اکانت تست رایگان...');
+      const res = await api('test_account', {}, 'POST', {});
+      if (res && res.status && res.obj && res.obj.username) {
+        toast('✅ اکانت تست رایگان ساخته شد!');
+        loadUserInfo();
+        switchTab('services');
+        openServiceDetail(res.obj.username);
+      } else {
+        toast('⛔️ ' + ((res && res.msg) || 'امکان دریافت اکانت تست وجود ندارد.'));
+      }
     }
 
     function closeModal() {
