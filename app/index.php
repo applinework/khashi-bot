@@ -20,16 +20,32 @@ try {
             if (is_string($t) && trim($t) !== '') $khashiTitle = trim($t);
             if (is_string($s) && trim($s) !== '') $khashiSubtitle = trim($s);
             if (is_string($c) && preg_match('/^#[0-9a-fA-F]{6}$/', $c)) $khashiColor = $c;
-            $cardNumber = (string) ($cfgMap['pay']['cardnumber'] ?? '');
-            $cardOwner = (string) ($cfgMap['pay']['namecard'] ?? '');
+            // Read active bank card from card_number table first (primary KashiBot source)
+            try {
+                $cq = $pdo->query("SELECT cardnumber, namecard FROM card_number ORDER BY RAND() LIMIT 1");
+                $cRow = $cq ? $cq->fetch(PDO::FETCH_ASSOC) : null;
+                if (is_array($cRow) && !empty($cRow['cardnumber'])) {
+                    $cardNumber = trim((string) $cRow['cardnumber']);
+                    $cardOwner  = trim((string) ($cRow['namecard'] ?? ''));
+                }
+            } catch (\Throwable $ce) {}
+            if ($cardNumber === '') {
+                $cardNumber = (string) ($cfgMap['pay']['cardnumber'] ?? '');
+                $cardOwner  = (string) ($cfgMap['pay']['namecard'] ?? '');
+            }
         }
         $botUsername = ltrim((string) ($usernamebot ?? ''), '@');
     }
 } catch (\Throwable $e) {
     // Fallback to defaults
 }
+$appBasePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/app/index.php')), '/');
+$apiBasePath = rtrim(str_replace('\\', '/', dirname($appBasePath)), '/') . '/api';
 $escTitle = htmlspecialchars($khashiTitle, ENT_QUOTES, 'UTF-8');
 $escSubtitle = htmlspecialchars($khashiSubtitle, ENT_QUOTES, 'UTF-8');
+function ani_em(string $hex, string $fb): string {
+    return '<img class="ani-em" src="https://fonts.gstatic.com/s/e/notoemoji/latest/' . $hex . '/512.webp" alt="' . $fb . '" onerror="this.replaceWith(\'' . $fb . '\')">';
+}
 $cfgJson = json_encode([
     'title' => $khashiTitle,
     'subtitle' => $khashiSubtitle,
@@ -37,6 +53,7 @@ $cfgJson = json_encode([
     'cardNumber' => $cardNumber,
     'cardOwner' => $cardOwner,
     'botUsername' => $botUsername,
+    'apiBase' => $apiBasePath,
 ], JSON_UNESCAPED_UNICODE);
 ?><!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -44,11 +61,12 @@ $cfgJson = json_encode([
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title><?= $escTitle ?></title>
-  <script src="./js/telegram-web-app.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script>if(!window.Telegram||!window.Telegram.WebApp){document.write('<script src="<?= htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8') ?>/js/telegram-web-app.js"><\/script>');}</script>
   <style>
-    @font-face { font-family: 'Vazir'; src: url('./fonts/Vazir-Light.woff2') format('woff2'); font-weight: 300; }
-    @font-face { font-family: 'Vazir'; src: url('./fonts/Vazir-Medium.woff2') format('woff2'); font-weight: 500; }
-    @font-face { font-family: 'Vazir'; src: url('./fonts/Vazir-Bold.woff2') format('woff2'); font-weight: 700; }
+    @font-face { font-family: 'Vazir'; src: url('<?= htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8') ?>/fonts/Vazir-Light.woff2') format('woff2'); font-weight: 300; }
+    @font-face { font-family: 'Vazir'; src: url('<?= htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8') ?>/fonts/Vazir-Medium.woff2') format('woff2'); font-weight: 500; }
+    @font-face { font-family: 'Vazir'; src: url('<?= htmlspecialchars($appBasePath, ENT_QUOTES, 'UTF-8') ?>/fonts/Vazir-Bold.woff2') format('woff2'); font-weight: 700; }
 
     :root {
       --accent: <?= $khashiColor ?>;
@@ -237,7 +255,7 @@ $cfgJson = json_encode([
       position: fixed; inset: 0; z-index: 9999; pointer-events: all;
       overflow: hidden;
     }
-    .splash-wrap.done { pointer-events: none; visibility: hidden; }
+    .splash-wrap.done { display: none !important; pointer-events: none; visibility: hidden; }
     .splash-half {
       position: absolute; left: 0; right: 0; height: 50%;
       background-color: #050811;
@@ -484,7 +502,7 @@ $cfgJson = json_encode([
     }
 
     async function api(action, params = {}, method = 'GET', body = null) {
-      const url = new URL('../api/miniapp', window.location.href);
+      const url = new URL((CFG.apiBase || '../api') + '/miniapp', window.location.origin);
       url.searchParams.set('actions', action);
       Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
       const opts = { method, headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN } };
@@ -512,7 +530,7 @@ $cfgJson = json_encode([
             '⚠️ لطفاً این مینی‌اپ را از داخل ربات تلگرام <b>' + CFG.title + '</b> باز کنید.';
           return;
         }
-        const vRes = await fetch('../api/verify', {
+        const vRes = await fetch((CFG.apiBase || '../api') + '/verify', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

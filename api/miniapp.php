@@ -1189,8 +1189,22 @@ function mini_card_invoice(array $data, string $method): void
     if ($amount < 10000) {
         sendJsonResponse(false, 'حداقل مبلغ پرداخت ۱۰,۰۰۰ تومان است.', []);
     }
-    $cardNumber = trim((string) (config_get('pay', 'cardnumber') ?? ''));
-    $cardOwner  = trim((string) (config_get('pay', 'namecard') ?? ''));
+    $cardNumber = '';
+    $cardOwner  = '';
+    try {
+        $cq = $pdo->query('SELECT cardnumber, namecard FROM card_number ORDER BY RAND() LIMIT 1');
+        $cRow = $cq ? $cq->fetch(PDO::FETCH_ASSOC) : null;
+        if (is_array($cRow) && !empty($cRow['cardnumber'])) {
+            $cardNumber = trim((string) $cRow['cardnumber']);
+            $cardOwner  = trim((string) ($cRow['namecard'] ?? ''));
+        }
+    } catch (\Throwable $e) {
+        // fallback below
+    }
+    if ($cardNumber === '') {
+        $cardNumber = trim((string) (config_get('pay', 'cardnumber') ?? ''));
+        $cardOwner  = trim((string) (config_get('pay', 'namecard') ?? ''));
+    }
     if ($cardNumber === '') {
         sendJsonResponse(false, 'شماره کارت فروشگاه هنوز تنظیم نشده است.', []);
     }
