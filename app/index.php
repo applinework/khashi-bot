@@ -326,7 +326,7 @@ $cfgJson = json_encode([
   </div>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-logo">⚡️</div>
+      <div class="brand-logo"><?= ani_em('26a1', '⚡️') ?></div>
       <div>
         <h1><?= $escTitle ?></h1>
         <p><?= $escSubtitle ?></p>
@@ -336,7 +336,7 @@ $cfgJson = json_encode([
   </header>
 
   <main class="container">
-    <div id="authLoader" class="loader">⏳ در حال اتصال امن به <?= $escTitle ?>...</div>
+    <div id="authLoader" class="loader"><?= ani_em('26a1', '⏳') ?> در حال اتصال امن به <?= $escTitle ?>...</div>
 
     <!-- HOME -->
     <section id="view-home" class="view">
@@ -344,41 +344,41 @@ $cfgJson = json_encode([
         <div class="wallet-label">موجودی کیف پول شما</div>
         <div class="wallet-amount" id="balanceText">۰ تومان</div>
         <div class="wallet-actions">
-          <button class="btn btn-white" style="flex:1" onclick="switchTab('card')">💳 شارژ کارت به کارت</button>
-          <button class="btn btn-glass" style="flex:1" onclick="switchTab('buy')">🛒 خرید اشتراک</button>
+          <button class="btn btn-white" style="flex:1" onclick="switchTab('card')"><?= ani_em('1f4b3', '💳') ?> شارژ کارت به کارت</button>
+          <button class="btn btn-glass" style="flex:1" onclick="switchTab('buy')"><?= ani_em('1f680', '🛒') ?> خرید اشتراک</button>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="glass-card">
           <div class="stat-val" id="statOrders">0</div>
-          <div class="stat-lbl">📦 کل سرویس‌ها</div>
+          <div class="stat-lbl"><?= ani_em('1f48e', '📦') ?> کل سرویس‌ها</div>
         </div>
         <div class="glass-card">
           <div class="stat-val" id="statPayments">0</div>
-          <div class="stat-lbl">💳 پرداخت‌های موفق</div>
+          <div class="stat-lbl"><?= ani_em('1f4b3', '💳') ?> پرداخت‌های موفق</div>
         </div>
         <div class="glass-card">
           <div class="stat-val" id="statAffiliates">0</div>
-          <div class="stat-lbl">🤝 زیرمجموعه‌ها</div>
+          <div class="stat-lbl"><?= ani_em('1f381', '🤝') ?> زیرمجموعه‌ها</div>
         </div>
         <div class="glass-card">
           <div class="stat-val" id="statJoin" style="font-size:15px">—</div>
-          <div class="stat-lbl">📅 تاریخ عضویت</div>
+          <div class="stat-lbl"><?= ani_em('1f525', '📅') ?> تاریخ عضویت</div>
         </div>
       </div>
 
-      <div class="section-title"><span>⚡️ دسترسی سریع</span></div>
+      <div class="section-title"><span><?= ani_em('26a1', '⚡️') ?> دسترسی سریع</span></div>
       <div class="list-item" onclick="switchTab('services')">
         <div>
-          <div class="item-title">📦 مدیریت سرویس‌های من</div>
+          <div class="item-title"><?= ani_em('1f48e', '📦') ?> مدیریت سرویس‌های من</div>
           <div class="item-sub">مشاهده حجم باقی‌مانده، لینک سابسکریپشن و کانفیگ‌ها</div>
         </div>
         <span class="badge badge-accent">مشاهده</span>
       </div>
       <div class="list-item" onclick="switchTab('buy')">
         <div>
-          <div class="item-title">🚀 خرید اشتراک پرسرعت</div>
+          <div class="item-title"><?= ani_em('1f680', '🚀') ?> خرید اشتراک پرسرعت</div>
           <div class="item-sub">انتخاب لوکیشن، پلن و تحویل آنی و خودکار</div>
         </div>
         <span class="badge badge-active">خرید</span>
@@ -388,7 +388,7 @@ $cfgJson = json_encode([
     <!-- BUY -->
     <section id="view-buy" class="view">
       <div class="section-title">
-        <span>🌍 انتخاب سرور و خرید اشتراک</span>
+        <span><?= ani_em('1f680', '🌍') ?> انتخاب سرور و خرید اشتراک</span>
         <button id="btnBackCountries" class="btn btn-glass" style="display:none;padding:6px 12px;font-size:11px" onclick="loadCountries()">🔙 تغییر سرور</button>
       </div>
       <div id="buyContent"><div class="loader">در حال بارگذاری سرورها...</div></div>
@@ -397,7 +397,7 @@ $cfgJson = json_encode([
     <!-- SERVICES -->
     <section id="view-services" class="view">
       <div class="section-title">
-        <span>📦 سرویس‌های فعال و خریداری‌شده</span>
+        <span><?= ani_em('1f48e', '📦') ?> سرویس‌های فعال و خریداری‌شده</span>
         <button class="btn btn-glass" style="padding:6px 12px;font-size:11px" onclick="loadServices()">🔄 بروزرسانی</button>
       </div>
       <div id="servicesList"><div class="loader">در حال بارگذاری سرویس‌ها...</div></div>
