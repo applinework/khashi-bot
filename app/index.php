@@ -15,6 +15,9 @@ try {
                 $cfgMap[$row['scope']][$row['name']] = $row['value'];
             }
             $t = $cfgMap['setting']['miniapp_title'] ?? '';
+            if (!is_string($t) || trim($t) === '') {
+                $t = $cfgMap['setting']['bot_display_name'] ?? '';
+            }
             $s = $cfgMap['setting']['miniapp_subtitle'] ?? '';
             $c = $cfgMap['setting']['miniapp_color'] ?? '';
             if (is_string($t) && trim($t) !== '') $khashiTitle = trim($t);

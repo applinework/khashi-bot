@@ -2344,6 +2344,37 @@ function applyKeyboardLabels($rows, array $labels)
     }
     return array_values($rows);
 }
+function khashiAutoBotDisplayName(): string
+{
+    static $resolved = null;
+    if ($resolved !== null) {
+        return $resolved;
+    }
+    global $usernamebot;
+    try {
+        $miniTitle = trim((string) (config_get('setting', 'miniapp_title') ?? ''));
+        if ($miniTitle !== '' && $miniTitle !== 'خشی بوت') {
+            return $resolved = $miniTitle;
+        }
+        $cached = trim((string) (config_get('setting', 'bot_display_name') ?? ''));
+        if ($cached !== '') {
+            return $resolved = $cached;
+        }
+        if (function_exists('telegram')) {
+            $me = telegram('getMe', []);
+            $fn = is_array($me) ? trim((string) ($me['result']['first_name'] ?? '')) : '';
+            if ($fn !== '') {
+                config_set('setting', 'bot_display_name', $fn);
+                return $resolved = $fn;
+            }
+        }
+    } catch (\Throwable $e) {
+        // fallback below
+    }
+    $fallback = ltrim(trim((string) ($usernamebot ?? '')), '@');
+    return $resolved = ($fallback !== '' ? $fallback : 'ربات شما');
+}
+
 function languagechange($path_dir = null, string $lang = 'fa')
 {
     global $from_id;
@@ -2354,8 +2385,13 @@ function languagechange($path_dir = null, string $lang = 'fa')
         $lang = 'fa';
     $base_dir = $path_dir ?: __DIR__;
     $texts = require $base_dir . '/lang/' . $lang . '.php';
-    if (is_array($texts))
+    if (is_array($texts)) {
+        if (!empty($texts['users']['text_start']) && is_string($texts['users']['text_start']) && str_contains($texts['users']['text_start'], 'خشی بوت')) {
+            $botLabel = htmlspecialchars(khashiAutoBotDisplayName(), ENT_QUOTES, 'UTF-8');
+            $texts['users']['text_start'] = str_replace('خشی بوت', $botLabel, $texts['users']['text_start']);
+        }
         bottext_apply_overrides($texts, $lang);
+    }
     return $texts;
 }
 function bottext_apply_overrides(array &$base, $lang)
