@@ -189,15 +189,19 @@ if ($datain == "paygwback") {
     $version_mini_app = file_get_contents('app/version');
     activecron();
     $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
-    $rmReply = telegram('sendMessage', [
-        'chat_id' => $from_id,
-        'text' => '👑',
-        'reply_markup' => json_encode(['remove_keyboard' => true]),
-    ]);
-    if (!empty($rmReply['result']['message_id'])) {
-        deletemessage($from_id, $rmReply['result']['message_id']);
+    if (config_get('setting', 'inlinebtnmain') === 'oninline') {
+        $rmReply = telegram('sendMessage', [
+            'chat_id' => $from_id,
+            'text' => '👑',
+            'reply_markup' => json_encode(['remove_keyboard' => true]),
+        ]);
+        if (!empty($rmReply['result']['message_id'])) {
+            deletemessage($from_id, $rmReply['result']['message_id']);
+        }
+        sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
+    } else {
+        sendmessage($from_id, $text_admin, $keyboardadmin, 'HTML');
     }
-    sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
     $miniAppInstructionHidden = isset($user['hide_mini_app_instruction']) ? (string) $user['hide_mini_app_instruction'] : '0';
     if ($miniAppInstructionHidden !== '1') {
         $miniAppInstructionKeyboard = json_encode([
@@ -216,15 +220,19 @@ if ($datain == "paygwback") {
     }
     $version_mini_app = file_get_contents('app/version');
     $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
-    $rmReply = telegram('sendMessage', [
-        'chat_id' => $from_id,
-        'text' => '👑',
-        'reply_markup' => json_encode(['remove_keyboard' => true]),
-    ]);
-    if (!empty($rmReply['result']['message_id'])) {
-        deletemessage($from_id, $rmReply['result']['message_id']);
+    if (config_get('setting', 'inlinebtnmain') === 'oninline') {
+        $rmReply = telegram('sendMessage', [
+            'chat_id' => $from_id,
+            'text' => '👑',
+            'reply_markup' => json_encode(['remove_keyboard' => true]),
+        ]);
+        if (!empty($rmReply['result']['message_id'])) {
+            deletemessage($from_id, $rmReply['result']['message_id']);
+        }
+        sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
+    } else {
+        sendmessage($from_id, $text_admin, $keyboardadmin, 'HTML');
     }
-    sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
     step('home', $from_id);
     return;
 } elseif ($datain == "hide_mini_app_instruction") {
@@ -9666,7 +9674,15 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
 } elseif ($datain == "bt_close") {
     deletemessage($from_id, $message_id);
     step('home', $from_id);
-    sendmessage($from_id, "⚡️ <b>منوی مدیریت خشی بوت</b>\n\nاز دکمه‌های زیر گزینه مورد نظر را انتخاب کنید:", $keyboardadmin, 'HTML');
+    $botBrand = function_exists('khashiAutoBotDisplayName')
+        ? htmlspecialchars(khashiAutoBotDisplayName(), ENT_QUOTES, 'UTF-8')
+        : 'ربات شما';
+    $adminCloseText = "⚡️ <b>منوی مدیریت {$botBrand}</b>\n\nاز دکمه‌های زیر گزینه مورد نظر را انتخاب کنید:";
+    if (config_get('setting', 'inlinebtnmain') === 'oninline') {
+        sendmessage($from_id, $adminCloseText, $aboutBotKeyboard, 'HTML');
+    } else {
+        sendmessage($from_id, $adminCloseText, $keyboardadmin, 'HTML');
+    }
 } elseif (preg_match('/bt_lang:(.*)/', $datain, $dataget)) {
     $lang = $dataget[1];
     [$bt_home, $bt_kb] = khashiStudioTextsView($lang, 'buttons', $textbotlang);

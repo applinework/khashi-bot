@@ -2386,10 +2386,12 @@ function languagechange($path_dir = null, string $lang = 'fa')
     $base_dir = $path_dir ?: __DIR__;
     $texts = require $base_dir . '/lang/' . $lang . '.php';
     if (is_array($texts)) {
-        if (!empty($texts['users']['text_start']) && is_string($texts['users']['text_start']) && str_contains($texts['users']['text_start'], 'خشی بوت')) {
-            $botLabel = htmlspecialchars(khashiAutoBotDisplayName(), ENT_QUOTES, 'UTF-8');
-            $texts['users']['text_start'] = str_replace('خشی بوت', $botLabel, $texts['users']['text_start']);
-        }
+        $botLabel = htmlspecialchars(khashiAutoBotDisplayName(), ENT_QUOTES, 'UTF-8');
+        array_walk_recursive($texts, static function (&$val) use ($botLabel): void {
+            if (is_string($val) && str_contains($val, 'خشی بوت')) {
+                $val = str_replace('خشی بوت', $botLabel, $val);
+            }
+        });
         bottext_apply_overrides($texts, $lang);
     }
     return $texts;
