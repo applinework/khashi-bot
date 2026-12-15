@@ -189,7 +189,14 @@ if ($datain == "paygwback") {
     $version_mini_app = file_get_contents('app/version');
     activecron();
     $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
-    sendmessage($from_id, $textbotlang['Admin']['report']['adminMenuHint'], $keyboardadmin, 'HTML');
+    $rmReply = telegram('sendMessage', [
+        'chat_id' => $from_id,
+        'text' => '👑',
+        'reply_markup' => json_encode(['remove_keyboard' => true]),
+    ]);
+    if (!empty($rmReply['result']['message_id'])) {
+        deletemessage($from_id, $rmReply['result']['message_id']);
+    }
     sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
     $miniAppInstructionHidden = isset($user['hide_mini_app_instruction']) ? (string) $user['hide_mini_app_instruction'] : '0';
     if ($miniAppInstructionHidden !== '1') {
@@ -209,7 +216,14 @@ if ($datain == "paygwback") {
     }
     $version_mini_app = file_get_contents('app/version');
     $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
-    sendmessage($from_id, $textbotlang['Admin']['report']['adminMenuHint'], $keyboardadmin, 'HTML');
+    $rmReply = telegram('sendMessage', [
+        'chat_id' => $from_id,
+        'text' => '👑',
+        'reply_markup' => json_encode(['remove_keyboard' => true]),
+    ]);
+    if (!empty($rmReply['result']['message_id'])) {
+        deletemessage($from_id, $rmReply['result']['message_id']);
+    }
     sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
     step('home', $from_id);
     return;
