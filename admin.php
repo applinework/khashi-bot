@@ -34,31 +34,31 @@ $aboutBotKeyboard = json_encode([
             ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel'], 'callback_data' => 'adm_go:apanel', 'style' => 'success'],
         ],
         [
-            ['text' => $textbotlang['Admin']['btnKeyboard']['manageUser'], 'callback_data' => 'adm_go:muser'],
-            ['text' => $textbotlang['keyboard']['shopSettings'], 'callback_data' => 'adm_go:shop'],
+            ['text' => $textbotlang['Admin']['btnKeyboard']['manageUser'], 'callback_data' => 'adm_go:muser', 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['shopSettings'], 'callback_data' => 'adm_go:shop', 'style' => 'primary'],
         ],
         [
             ['text' => $textbotlang['keyboard']['financial'], 'callback_data' => 'adm_go:fin', 'style' => 'success'],
-            ['text' => $textbotlang['keyboard']['pendingReceipts'], 'callback_data' => 'adm_go:pend'],
+            ['text' => $textbotlang['keyboard']['pendingReceipts'], 'callback_data' => 'adm_go:pend', 'style' => 'success'],
         ],
         [
-            ['text' => $textbotlang['keyboard']['quickSetTimePrice'], 'callback_data' => 'adm_go:qtime'],
-            ['text' => $textbotlang['keyboard']['quickSetVolumePrice'], 'callback_data' => 'adm_go:qvol'],
+            ['text' => $textbotlang['keyboard']['quickSetTimePrice'], 'callback_data' => 'adm_go:qtime', 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['quickSetVolumePrice'], 'callback_data' => 'adm_go:qvol', 'style' => 'primary'],
         ],
         [
-            ['text' => $textbotlang['keyboard']['supportSection'], 'callback_data' => 'adm_go:sup'],
-            ['text' => $textbotlang['keyboard']['educationSection'], 'callback_data' => 'adm_go:edu'],
+            ['text' => $textbotlang['keyboard']['supportSection'], 'callback_data' => 'adm_go:sup', 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['educationSection'], 'callback_data' => 'adm_go:edu', 'style' => 'primary'],
         ],
         [
-            ['text' => $textbotlang['keyboard']['generalSettings'], 'callback_data' => 'adm_go:gen'],
-            ['text' => $textbotlang['keyboard']['cronStatus'], 'callback_data' => 'adm_go:cron'],
+            ['text' => $textbotlang['keyboard']['generalSettings'], 'callback_data' => 'adm_go:gen', 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['cronStatus'], 'callback_data' => 'adm_go:cron', 'style' => 'success'],
         ],
         [['text' => '🎨 استودیو شخصی‌سازی کامل ربات', 'callback_data' => 'ks_home', 'style' => 'primary']],
         [
             ['text' => '📲 پیامک بانک', 'callback_data' => 'ks_sms_hub', 'style' => 'success'],
             ['text' => '🗄 بکاپ خودکار', 'callback_data' => 'ks_backup_hub', 'style' => 'success'],
         ],
-        [['text' => '📱 شخصی‌سازی مینی‌اپ', 'callback_data' => 'ks_miniapp_hub']],
+        [['text' => '📱 شخصی‌سازی مینی‌اپ', 'callback_data' => 'ks_miniapp_hub', 'style' => 'primary']],
         [['text' => '🏠 بازگشت به منوی اصلی کاربران', 'callback_data' => 'backuser', 'style' => 'danger']],
     ]
 ], JSON_UNESCAPED_UNICODE);

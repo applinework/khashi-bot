@@ -360,7 +360,10 @@ if (!function_exists('khashiStudioHomeText')) {
         foreach ($rows as $r) {
             $btnCount += count($r);
         }
-        return "🎨 <b>استودیو شخصی‌سازی کامل خشی بوت</b>\n\n"
+        $botBrand = function_exists('khashiAutoBotDisplayName')
+            ? htmlspecialchars(khashiAutoBotDisplayName(), ENT_QUOTES, 'UTF-8')
+            : 'ربات شما';
+        return "🎨 <b>استودیو شخصی‌سازی کامل {$botBrand}</b>\n\n"
             . "از این بخش می‌توانید تمام دکمه‌ها، چیدمان منوی اصلی، رنگ دکمه‌ها، دکمه‌های سفارشی و تمامی متن‌های ربات را به‌صورت حرفه‌ای و بدون نیاز به پنل وب مدیریت کنید.\n\n"
             . "▫️ <b>حالت فعلی منو:</b> {$modeLabel}\n"
             . "▫️ <b>تعداد دکمه‌های فعال منو:</b> {$btnCount} دکمه در " . count($rows) . " سطر\n"
@@ -380,15 +383,15 @@ if (!function_exists('khashiStudioHomeKeyboard')) {
             'inline_keyboard' => [
                 [['text' => '🧩 چیدمان، ترتیب و استایل دکمه‌های منو', 'callback_data' => 'ks_layout', 'style' => 'primary']],
                 [['text' => '✨ پک ایموجی پریمیوم (خودکار + ایمپورت)', 'callback_data' => 'ks_emoji_hub', 'style' => 'primary']],
-                [['text' => '➕ مدیریت دکمه‌های سفارشی (لینک / متن)', 'callback_data' => 'ks_custom_list']],
-                [['text' => '📝 ویرایش متن‌ها و عنوان دکمه‌ها', 'callback_data' => 'ks_texts:fa:buttons']],
+                [['text' => '➕ مدیریت دکمه‌های سفارشی (لینک / متن)', 'callback_data' => 'ks_custom_list', 'style' => 'success']],
+                [['text' => '📝 ویرایش متن‌ها و عنوان دکمه‌ها', 'callback_data' => 'ks_texts:fa:buttons', 'style' => 'primary']],
                 [['text' => '🗄 بکاپ خودکار ساعتی به گپ گزارشات', 'callback_data' => 'ks_backup_hub', 'style' => 'success']],
                 [['text' => '📲 تایید خودکار پیامک بانک (مبلغ یکتا)', 'callback_data' => 'ks_sms_hub', 'style' => 'success']],
-                [['text' => '📱 شخصی‌سازی کامل مینی‌اپ (Mini App)', 'callback_data' => 'ks_miniapp_hub']],
-                [['text' => $modeToggleLabel, 'callback_data' => 'ks_toggle_inline']],
-                [['text' => '👁 پیش‌نمایش زنده منوی اصلی', 'callback_data' => 'ks_preview']],
+                [['text' => '📱 شخصی‌سازی کامل مینی‌اپ (Mini App)', 'callback_data' => 'ks_miniapp_hub', 'style' => 'primary']],
+                [['text' => $modeToggleLabel, 'callback_data' => 'ks_toggle_inline', 'style' => 'primary']],
+                [['text' => '👁 پیش‌نمایش زنده منوی اصلی', 'callback_data' => 'ks_preview', 'style' => 'success']],
                 [['text' => '♻️ بازگردانی کل شخصی‌سازی‌ها', 'callback_data' => 'ks_reset_all_ask', 'style' => 'danger']],
-                [['text' => '✖️ بستن و بازگشت به منو', 'callback_data' => 'bt_close']],
+                [['text' => '✖️ بستن و بازگشت به منو', 'callback_data' => 'bt_close', 'style' => 'danger']],
             ]
         ], JSON_UNESCAPED_UNICODE);
     }
@@ -1278,7 +1281,7 @@ if (!function_exists('khashiHandleStudioAdmin')) {
                     ]
                 ]
             ], JSON_UNESCAPED_UNICODE);
-            Editmessagetext($from_id, $message_id, "⚠️ <b>هشدار بازگردانی کامل</b>\n\nآیا مطمئن هستید که می‌خواهید تمام چیدمان دکمه‌ها، دکمه‌های سفارشی و متن‌های ویرایش‌شده را به حالت پیش‌فرض <b>خشی بوت</b> بازگردانید؟", $kb);
+            Editmessagetext($from_id, $message_id, "⚠️ <b>هشدار بازگردانی کامل</b>\n\nآیا مطمئن هستید که می‌خواهید تمام چیدمان دکمه‌ها، دکمه‌های سفارشی و متن‌های ویرایش‌شده را به حالت پیش‌فرض <b>ربات</b> بازگردانید؟", $kb);
             return true;
         }
 
@@ -1288,7 +1291,7 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             config_set('setting', 'text_edit', null);
             config_set('setting', 'inlinebtnmain', 'oninline');
             $textbotlang = languagechange();
-            Editmessagetext($from_id, $message_id, "✅ تمامی شخصی‌سازی‌ها به حالت پیش‌فرض <b>خشی بوت</b> بازگردانده شد.\n\n" . khashiStudioHomeText(), khashiStudioHomeKeyboard());
+            Editmessagetext($from_id, $message_id, "✅ تمامی شخصی‌سازی‌ها به حالت پیش‌فرض بازگردانده شد.\n\n" . khashiStudioHomeText(), khashiStudioHomeKeyboard());
             return true;
         }
 
