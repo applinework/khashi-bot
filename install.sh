@@ -1595,16 +1595,17 @@ function show_menu() {
         _cols 22 " ${C_KEY}[1]${CR} Install" 26 "${C_KEY}[4]${CR} Update PHP${m4}" 32 "${C_KEY}[7]${CR} Migrate Free → Pro ${C_DIM}(Beta)${CR}"
         _cols 22 " ${C_KEY}[2]${CR} Update${m2}" 26 "${C_KEY}[5]${CR} Renew SSL${m5}" 32 "${C_KEY}[8]${CR} Help & parameters"
         _cols 22 " ${C_KEY}[3]${CR} Remove" 26 "${C_KEY}[6]${CR} Backup database" 32 "${C_KEY}[9]${CR} Import database ${C_DIM}(Beta)${CR}"
-        _cols 22 "" 26 "" 32 "${C_KEY}[0]${CR} Exit"
+        _cols 22 " ${C_KEY}[10]${CR} Change token" 26 "" 32 "${C_KEY}[0]${CR} Exit"
     else
         _cols 20 " ${C_KEY}[1]${CR} Install" 20 "${C_KEY}[6]${CR} Backup"
         _cols 20 " ${C_KEY}[2]${CR} Update${m2}" 20 "${C_KEY}[7]${CR} Migrate"
         _cols 20 " ${C_KEY}[3]${CR} Remove" 20 "${C_KEY}[8]${CR} Help"
         _cols 20 " ${C_KEY}[4]${CR} PHP${m4}" 20 "${C_KEY}[9]${CR} Import"
-        _cols 20 " ${C_KEY}[5]${CR} SSL${m5}" 20 "${C_KEY}[0]${CR} Exit"
+        _cols 20 " ${C_KEY}[5]${CR} SSL${m5}" 20 "${C_KEY}[10]${CR} Change token"
+        _cols 20 "" 20 "${C_KEY}[0]${CR} Exit"
     fi
     _rule
-    printf " ${C_PROMPT}❯${CR} Select ${C_DIM}[0-9]${CR}: "
+    printf " ${C_PROMPT}❯${CR} Select ${C_DIM}[0-10]${CR}: "
     read -r option || exit 0
     case $option in
         1) install_bot ;;
@@ -1616,10 +1617,91 @@ function show_menu() {
         7) migrate_to_pro ;;
         8) show_help_screen ;;
         9) import_bot ;;
+        10) change_bot_token ;;
         0) echo -e "\n${C_OK}Exiting...${CR}"; exit 0 ;;
         *) echo -e "\n${C_BAD}Invalid option. Please try again.${CR}"; sleep 1; continue ;;
     esac
     done
+}
+
+function change_bot_token() {
+    clear
+    banner "Change Bot Token" "${C_DIM}Database & users are 100% preserved${CR}"
+    local cfg="$BOT_DIR_DEFAULT/config.php"
+    if [ ! -f "$cfg" ]; then
+        printf " ${C_BAD}●${CR} ${C_BAD}KashiBot is not installed (%s not found).${CR}\n" "$cfg"
+        echo ""
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+        return 1
+    fi
+
+    local new_token="${ARG_TOKEN:-}"
+    if [ -z "$new_token" ]; then
+        printf " ${C_DIM}Enter the new Telegram Bot Token from @BotFather (database will NOT be touched):${CR}\n"
+        printf " ${C_PROMPT}❯${CR} New Bot Token: "
+        read -r new_token
+    fi
+    new_token="$(echo "$new_token" | tr -d '[:space:]')"
+
+    if ! echo "$new_token" | grep -qE '^[0-9]{6,15}:[A-Za-z0-9_-]{25,}$'; then
+        printf "\n ${C_BAD}●${CR} ${C_BAD}Invalid token format. Nothing was changed.${CR}\n"
+        echo ""
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+        return 1
+    fi
+
+    printf "\n ${C_DIM}Validating new token with Telegram API...${CR}\n"
+    local me_json
+    me_json="$(curl -fsS --max-time 12 "https://api.telegram.org/bot${new_token}/getMe" 2>/dev/null || true)"
+    local bot_uname
+    bot_uname="$(php -r '$d=json_decode(stream_get_contents(STDIN),true); if(!empty($d["ok"])&&!empty($d["result"]["username"])) echo $d["result"]["username"];' <<< "$me_json")"
+    local bot_fname
+    bot_fname="$(php -r '$d=json_decode(stream_get_contents(STDIN),true); if(!empty($d["ok"])&&!empty($d["result"]["first_name"])) echo $d["result"]["first_name"];' <<< "$me_json")"
+
+    if [ -z "$bot_uname" ]; then
+        printf " ${C_BAD}●${CR} ${C_BAD}Token rejected by Telegram (getMe failed). Nothing was changed.${CR}\n"
+        echo ""
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+        return 1
+    fi
+
+    printf " ${C_OK}●${CR} Verified bot: ${C_TITLE}@%s${CR} (%s)\n" "$bot_uname" "$bot_fname"
+
+    cp "$cfg" "${cfg}.bak.$(date +%Y%m%d_%H%M%S)"
+    php -r '
+        $cfg = $argv[1];
+        $tok = $argv[2];
+        $usr = $argv[3];
+        $raw = file_get_contents($cfg);
+        $tokEsc = addcslashes($tok, "\\\x27");
+        $usrEsc = addcslashes($usr, "\\\x27");
+        $raw = preg_replace("/(\\\$APIKEY\s*=\s*)([\x27\"])[^\x27\"]*\\2/", "$1\x27" . $tokEsc . "\x27", $raw, 1);
+        $raw = preg_replace("/(\\\$usernamebot\s*=\s*)([\x27\"])[^\x27\"]*\\2/", "$1\x27" . $usrEsc . "\x27", $raw, 1);
+        file_put_contents($cfg, $raw);
+    ' "$cfg" "$new_token" "$bot_uname"
+
+    rm -f "$BOT_DIR_DEFAULT/storage/cache/custom_emoji.json" 2>/dev/null || true
+    chown www-data:www-data "$cfg" 2>/dev/null || true
+
+    printf " ${C_DIM}Updating webhook with the new token (keeping database intact)...${CR}\n"
+    (cd "$BOT_DIR_DEFAULT" && php table.php >/dev/null 2>&1) || true
+
+    local wh_url
+    wh_url="$(curl -fsS --max-time 12 "https://api.telegram.org/bot${new_token}/getWebhookInfo" 2>/dev/null | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["result"]["url"] ?? "";')"
+
+    printf "\n ${C_OK}●${CR} ${C_OK}Bot token updated successfully! Database & users were NOT touched.${CR}\n"
+    if [ -n "$wh_url" ]; then
+        printf " ${C_OK}●${CR} Active Webhook: ${C_DIM}%s${CR}\n" "$wh_url"
+    fi
+    echo ""
+    if [ -z "${ARG_TOKEN:-}" ]; then
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+    fi
+    return 0
 }
 
 function update_php() {
@@ -3308,7 +3390,7 @@ process_arguments() {
     local cmd="menu"
     # First non-flag token is the command
     case "$1" in
-        install|update|remove|migrate|renew|backup|import|update-php|menu) cmd="$1"; shift ;;
+        install|update|remove|migrate|renew|backup|import|update-php|token|change-token|menu) cmd="$1"; shift ;;
         -h|--help) print_usage; exit 0 ;;
         "") cmd="menu" ;;
         --*) cmd="menu" ;;            # only flags given -> menu, but still parse flags
@@ -3339,6 +3421,7 @@ process_arguments() {
         backup)  backup_bot ;;
         import)  import_bot ;;
         update-php) update_php ;;
+        token|change-token) change_bot_token ;;
         menu|*)  show_menu ;;
     esac
 }
