@@ -79,57 +79,75 @@ if (!empty($keyboardRows)) {
 }
 
 if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
+    $khashiDefaultStyles = [
+        'text_sell' => 'success',
+        'text_extend' => 'primary',
+        'text_Purchased_services' => 'primary',
+        'accountwallet' => 'success',
+        'text_usertest' => 'success',
+        'text_Tariff_list' => 'primary',
+        'text_wheel_luck' => 'primary',
+        'text_affiliates' => 'primary',
+        'text_help' => 'primary',
+        'text_support' => 'success',
+        'text_agentpanel' => 'primary',
+        'text_requestagent' => 'primary',
+    ];
     $trace_keyboard = $keyboardRows;
     foreach ($trace_keyboard as $key => $callback_set) {
         foreach ($callback_set as $keyboard_key => $keyboard) {
-            if ($keyboard['text'] == "text_sell") {
+            $btnKey = (string) ($keyboard['text'] ?? '');
+            if (empty($trace_keyboard[$key][$keyboard_key]['style'])) {
+                $trace_keyboard[$key][$keyboard_key]['style'] = $khashiDefaultStyles[$btnKey] ?? 'primary';
+            }
+            if ($btnKey == "text_sell") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "buy";
             }
-            if ($keyboard['text'] == "accountwallet") {
+            if ($btnKey == "accountwallet") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "account";
             }
-            if ($keyboard['text'] == "text_Tariff_list") {
+            if ($btnKey == "text_Tariff_list") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "Tariff_list";
             }
-            if ($keyboard['text'] == "text_wheel_luck") {
+            if ($btnKey == "text_wheel_luck") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "wheel_luck";
             }
-            if ($keyboard['text'] == "text_affiliates") {
+            if ($btnKey == "text_affiliates") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "affiliatesbtn";
             }
-            if ($keyboard['text'] == "text_extend") {
+            if ($btnKey == "text_extend") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "extendbtn";
             }
-            if ($keyboard['text'] == "text_support") {
+            if ($btnKey == "text_support") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "supportbtns";
             }
-            if ($keyboard['text'] == "text_Purchased_services") {
+            if ($btnKey == "text_Purchased_services") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "backorder";
             }
-            if ($keyboard['text'] == "text_help") {
+            if ($btnKey == "text_help") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "helpbtns";
             }
-            if ($keyboard['text'] == "text_usertest") {
+            if ($btnKey == "text_usertest") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "usertestbtn";
             }
-            if ($keyboard['text'] == "text_agentpanel") {
+            if ($btnKey == "text_agentpanel") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "agentpanel";
             }
-            if ($keyboard['text'] == "text_requestagent") {
+            if ($btnKey == "text_requestagent") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "requestagent";
             }
-            if (isset($khashiCustomButtons[$keyboard['text']])) {
-                $cBtn = $khashiCustomButtons[$keyboard['text']];
+            if (isset($khashiCustomButtons[$btnKey])) {
+                $cBtn = $khashiCustomButtons[$btnKey];
                 if (($cBtn['type'] ?? 'text') === 'url' && !empty($cBtn['value'])) {
                     $trace_keyboard[$key][$keyboard_key]['url'] = $cBtn['value'];
                 } else {
-                    $trace_keyboard[$key][$keyboard_key]['callback_data'] = "khashi_cbtn_" . $keyboard['text'];
+                    $trace_keyboard[$key][$keyboard_key]['callback_data'] = "khashi_cbtn_" . $btnKey;
                 }
             }
         }
     }
     if ($admin_idss != 0) {
-        $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin"];
+        $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin", 'style' => 'danger'];
     }
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;

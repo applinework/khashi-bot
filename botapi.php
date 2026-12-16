@@ -109,6 +109,139 @@ function payloadRendersHtml(array $datas)
     $parseMode = $datas['parse_mode'] ?? '';
     return is_string($parseMode) && strtolower($parseMode) === 'html';
 }
+function khashiAutoPremiumEmojiMap(): array
+{
+    static $map = null;
+    if (is_array($map)) {
+        return $map;
+    }
+    $map = [
+        '⚡️' => '5386367538735104399',
+        '⚡'  => '5386367538735104399',
+        '🚀' => '5445284980978621387',
+        '🛒' => '5445284980978621387',
+        '🛍️' => '5445284980978621387',
+        '🛍' => '5445284980978621387',
+        '📦' => '5433653135799228968',
+        '💳' => '5409048419211682843',
+        '💎' => '5427009714745517609',
+        '👑' => '5373012449597335010',
+        '🎁' => '5424972470023104089',
+        '🎰' => '5424972470023104089',
+        '📖' => '5334882760735598374',
+        '🔗' => '5427168083074628963',
+        '✅' => '5206607081334906820',
+        '🔥' => '5424818078833715060',
+        '⭐️' => '5438496463044752972',
+        '⭐'  => '5438496463044752972',
+        '🛡' => '5416117059207572332',
+        '🛡️' => '5416117059207572332',
+        '♻️' => '5375296873982604963',
+        '♻'  => '5375296873982604963',
+        '👍' => '5368324170671202286',
+        '🤝' => '5372981976804366741',
+        '💬' => '5465665476971471368',
+        '🎧' => '5465665476971471368',
+        '📝' => '5334544901428229844',
+        '🧪' => '5386367538735104399',
+    ];
+    if (function_exists('khashiGetImportedEmojis')) {
+        try {
+            foreach (khashiGetImportedEmojis() as $item) {
+                $em = (string) ($item['emoji'] ?? '');
+                $id = (string) ($item['id'] ?? '');
+                if ($em !== '' && ctype_digit($id) && !isset($map[$em])) {
+                    $map[$em] = $id;
+                }
+            }
+        } catch (\Throwable $e) {
+            // ignore
+        }
+    }
+    return $map;
+}
+function khashiAutoEnhanceHtmlEmojis(string $html): string
+{
+    if ($html === '' || strlen($html) > 3800) {
+        return $html;
+    }
+    $map = khashiAutoPremiumEmojiMap();
+    $parts = preg_split('/(<[^>]+>)/u', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($parts)) {
+        return $html;
+    }
+    $inTgEmoji = false;
+    $inCode = false;
+    foreach ($parts as $i => $part) {
+        if ($part === '') {
+            continue;
+        }
+        if ($part[0] === '<') {
+            if (preg_match('/^<tg-emoji\b/i', $part)) {
+                $inTgEmoji = true;
+            } elseif (preg_match('/^<\/tg-emoji>/i', $part)) {
+                $inTgEmoji = false;
+            } elseif (preg_match('/^<(code|pre)\b/i', $part)) {
+                $inCode = true;
+            } elseif (preg_match('/^<\/(code|pre)>/i', $part)) {
+                $inCode = false;
+            }
+            continue;
+        }
+        if ($inTgEmoji || $inCode) {
+            continue;
+        }
+        $replacements = [];
+        foreach ($map as $em => $eid) {
+            if (str_contains($part, $em)) {
+                $replacements[$em] = '<tg-emoji emoji-id="' . $eid . '">' . $em . '</tg-emoji>';
+            }
+        }
+        if (!empty($replacements)) {
+            $parts[$i] = strtr($part, $replacements);
+        }
+    }
+    return implode('', $parts);
+}
+function khashiAutoEnhanceMarkupEmojis($replyMarkup)
+{
+    if (!is_string($replyMarkup) || strpos($replyMarkup, 'inline_keyboard') === false) {
+        return $replyMarkup;
+    }
+    $markup = json_decode($replyMarkup, true);
+    if (!is_array($markup) || empty($markup['inline_keyboard']) || !is_array($markup['inline_keyboard'])) {
+        return $replyMarkup;
+    }
+    $map = khashiAutoPremiumEmojiMap();
+    $changed = false;
+    foreach ($markup['inline_keyboard'] as $rIdx => $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        foreach ($row as $cIdx => $btn) {
+            if (!is_array($btn) || empty($btn['text']) || !is_string($btn['text']) || !empty($btn['icon_custom_emoji_id'])) {
+                continue;
+            }
+            $label = trim($btn['text']);
+            foreach ($map as $em => $eid) {
+                if (str_starts_with($label, $em)) {
+                    $rest = trim(substr($label, strlen($em)));
+                    if ($rest !== '') {
+                        $markup['inline_keyboard'][$rIdx][$cIdx]['text'] = $rest;
+                        $markup['inline_keyboard'][$rIdx][$cIdx]['icon_custom_emoji_id'] = $eid;
+                        $changed = true;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    if (!$changed) {
+        return $replyMarkup;
+    }
+    $encoded = json_encode($markup, JSON_UNESCAPED_UNICODE);
+    return $encoded === false ? $replyMarkup : $encoded;
+}
 function customEmojiBlocked($token = null, $block = false)
 {
     global $APIKEY;
@@ -186,8 +319,39 @@ function telegram($method, $datas = [], $token = null, $allowEmojiFallback = tru
     }
 
     $premiumEmojiPayload = null;
+    $methodLower = strtolower((string) $method);
+    if (
+        !customEmojiBlocked($token)
+        && in_array($methodLower, ['sendmessage', 'editmessagetext', 'sendphoto', 'editmessagecaption', 'senddocument'], true)
+    ) {
+        $rawOriginal = $datas;
+        $autoChanged = false;
+        if (payloadRendersHtml($datas)) {
+            foreach (['text', 'caption'] as $txtKey) {
+                if (isset($datas[$txtKey]) && is_string($datas[$txtKey])) {
+                    $enhanced = khashiAutoEnhanceHtmlEmojis($datas[$txtKey]);
+                    if ($enhanced !== $datas[$txtKey]) {
+                        $datas[$txtKey] = $enhanced;
+                        $autoChanged = true;
+                    }
+                }
+            }
+        }
+        if (isset($datas['reply_markup']) && is_string($datas['reply_markup'])) {
+            $enhancedMarkup = khashiAutoEnhanceMarkupEmojis($datas['reply_markup']);
+            if ($enhancedMarkup !== $datas['reply_markup']) {
+                $datas['reply_markup'] = $enhancedMarkup;
+                $autoChanged = true;
+            }
+        }
+        if ($autoChanged) {
+            $premiumEmojiPayload = $rawOriginal;
+        }
+    }
     if (function_exists('splitCustomEmojiLabel') && payloadHasCustomEmoji($datas)) {
-        $premiumEmojiPayload = $datas;
+        if ($premiumEmojiPayload === null) {
+            $premiumEmojiPayload = $datas;
+        }
         $datas = customEmojiBlocked($token)
             ? stripCustomEmojiPayload($datas)
             : applyCustomEmojiPayload($datas);

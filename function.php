@@ -2375,6 +2375,64 @@ function khashiAutoBotDisplayName(): string
     return $resolved = ($fallback !== '' ? $fallback : 'ربات شما');
 }
 
+function khashiBuildHomeWelcomeText($user, array $textbotlang = [], array $setting = []): string
+{
+    global $pdo, $from_id;
+
+    $botName = htmlspecialchars(khashiAutoBotDisplayName(), ENT_QUOTES, 'UTF-8');
+    $uid = (string) ($user['id'] ?? $from_id ?? '');
+    $balance = (int) ($user['Balance'] ?? 0);
+    $balanceFmt = number_format($balance) . ' تومان';
+
+    $activeCount = 0;
+    if ($uid !== '' && isset($pdo) && $pdo instanceof PDO) {
+        try {
+            $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND status IN ('active', 'sendedwarn', 'send_on_hold')");
+            $stmt->execute([$uid]);
+            $activeCount = (int) $stmt->fetchColumn();
+        } catch (\Throwable $e) {
+            $activeCount = 0;
+        }
+    }
+
+    // Check if admin manually customized users.text_start via Studio
+    $customIntro = '';
+    try {
+        $rawEdit = $setting['text_edit'] ?? config_get('setting', 'text_edit');
+        if (is_string($rawEdit) && $rawEdit !== '') {
+            $editMap = json_decode($rawEdit, true);
+            if (is_array($editMap) && !empty($editMap['users.text_start']) && is_string($editMap['users.text_start'])) {
+                $candidate = trim($editMap['users.text_start']);
+                if ($candidate !== '' && !str_contains($candidate, 'به <b>خشی بوت</b> خوش آمدید')) {
+                    $customIntro = str_replace('خشی بوت', $botName, $candidate);
+                }
+            }
+        }
+    } catch (\Throwable $e) {
+        $customIntro = '';
+    }
+
+    if ($customIntro !== '') {
+        $quoteBody = $customIntro;
+    } else {
+        $quoteBody = "🚀 <b>اینترنت آزاد، پرسرعت و پایدار</b>\n"
+            . "🛡 اتصال تک‌کلیکی (اندروید و آیفون) + کیوآرکد اختصاصی\n"
+            . "💎 تحویل آنی سرویس، تمدید خودکار و پشتیبانی آنلاین";
+    }
+
+    $msg = "⚡️ <b>به {$botName} خوش آمدید!</b>\n"
+        . "━━━━━━━━━━━━━━━━━━━━\n\n"
+        . "<blockquote>{$quoteBody}</blockquote>\n\n"
+        . "💳 موجودی کیف پول: <code>{$balanceFmt}</code>\n"
+        . "📦 سرویس‌های فعال: <code>{$activeCount} عدد</code>\n";
+    if ($uid !== '') {
+        $msg .= "🆔 شناسه کاربری: <code>{$uid}</code>\n";
+    }
+    $msg .= "\nاز دکمه‌های زیر انتخاب کنید 👇";
+
+    return $msg;
+}
+
 function languagechange($path_dir = null, string $lang = 'fa')
 {
     global $from_id;

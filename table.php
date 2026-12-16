@@ -11,6 +11,29 @@ foreach (['Marzban.php', 'marzneshin.php', 'hiddify.php', 'ibsng.php', 'mikrotik
 global $domainhosts;
 
 $setting = config_all('setting');
+if (($setting['khashi_ui_v2_applied'] ?? '') !== '1') {
+    require_once __DIR__ . '/customization.php';
+    $newLayout = khashiDefaultKeyboardLayout();
+    $customButtons = khashiGetCustomButtons();
+    if (!empty($customButtons)) {
+        $customRow = [];
+        foreach (array_keys($customButtons) as $cKey) {
+            $customRow[] = ['text' => (string) $cKey, 'style' => 'primary'];
+            if (count($customRow) === 2) {
+                $newLayout[] = $customRow;
+                $customRow = [];
+            }
+        }
+        if (!empty($customRow)) {
+            $newLayout[] = $customRow;
+        }
+    }
+    khashiSaveKeyboardRows($newLayout);
+    config_set('setting', 'khashi_ui_v2_applied', '1');
+}
+if (function_exists('customEmojiBlocked')) {
+    customEmojiBlocked(null, 'reset');
+}
 if (intval($setting['Channel_Report'] ?? 0) != 0) {
     syncReportTopics($setting['Channel_Report'], languagechange());
 }

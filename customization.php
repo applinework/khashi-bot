@@ -9,12 +9,12 @@ if (!function_exists('khashiDefaultKeyboardLayout')) {
     function khashiDefaultKeyboardLayout(): array
     {
         return [
-            [['text' => 'text_sell', 'style' => 'primary'], ['text' => 'text_extend', 'style' => 'success']],
-            [['text' => 'text_Purchased_services'], ['text' => 'accountwallet']],
-            [['text' => 'text_usertest'], ['text' => 'text_Tariff_list']],
-            [['text' => 'text_affiliates'], ['text' => 'text_wheel_luck']],
-            [['text' => 'text_help'], ['text' => 'text_support']],
-            [['text' => 'text_agentpanel'], ['text' => 'text_requestagent']],
+            [['text' => 'text_sell', 'style' => 'success'], ['text' => 'text_extend', 'style' => 'primary']],
+            [['text' => 'text_Purchased_services', 'style' => 'primary'], ['text' => 'accountwallet', 'style' => 'success']],
+            [['text' => 'text_usertest', 'style' => 'success'], ['text' => 'text_Tariff_list', 'style' => 'primary']],
+            [['text' => 'text_wheel_luck', 'style' => 'primary'], ['text' => 'text_affiliates', 'style' => 'primary']],
+            [['text' => 'text_help', 'style' => 'primary'], ['text' => 'text_support', 'style' => 'success']],
+            [['text' => 'text_agentpanel', 'style' => 'primary'], ['text' => 'text_requestagent', 'style' => 'primary']],
         ];
     }
 }
