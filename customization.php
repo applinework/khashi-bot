@@ -1855,6 +1855,7 @@ if (!function_exists('khashiHandleSubConfigExtract')) {
         $dataUser = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
         $subUrl = is_array($dataUser) ? (string) ($dataUser['subscription_url'] ?? '') : '';
         $configs = khashiExtractConfigsFromSubUrl($subUrl);
+        $wgLinks = (is_array($dataUser) && !empty($dataUser['wireguard']) && is_array($dataUser['wireguard'])) ? $dataUser['wireguard'] : [];
 
         if (empty($configs) && is_array($dataUser) && !empty($dataUser['links']) && is_array($dataUser['links'])) {
             foreach ($dataUser['links'] as $lnk) {
@@ -1874,7 +1875,7 @@ if (!function_exists('khashiHandleSubConfigExtract')) {
             ]
         ], JSON_UNESCAPED_UNICODE);
 
-        if (empty($configs)) {
+        if (empty($configs) && empty($wgLinks)) {
             sendmessage(
                 $from_id,
                 "⚠️ امکان استخراج کانفیگ از لینک سابسکریپشن وجود نداشت.\nمی‌توانید مستقیم از لینک ساب استفاده کنید:\n\n<code>" . htmlspecialchars($subUrl, ENT_QUOTES, 'UTF-8') . "</code>",
@@ -1884,31 +1885,37 @@ if (!function_exists('khashiHandleSubConfigExtract')) {
             return true;
         }
 
-        $header = "🔑 <b>کانفیگ‌های استخراج‌شده از لینک سابسکریپشن</b>\n"
-            . "👤 سرویس: <code>" . htmlspecialchars((string) $invoice['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
-            . "📦 تعداد کانفیگ: <b>" . count($configs) . "</b>\n\n"
-            . "برای کپی کردن، روی هر کانفیگ لمس کنید 👇\n\n";
+        if (!empty($configs)) {
+            $header = "🔑 <b>کانفیگ‌های استخراج‌شده از لینک سابسکریپشن</b>\n"
+                . "👤 سرویس: <code>" . htmlspecialchars((string) $invoice['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "📦 تعداد کانفیگ: <b>" . count($configs) . "</b>\n\n"
+                . "برای کپی کردن، روی هر کانفیگ لمس کنید 👇\n\n";
 
-        $chunk = $header;
-        $chunks = [];
-        foreach ($configs as $idx => $cfg) {
-            $num = $idx + 1;
-            $entry = "🔹 <b>کانفیگ #{$num}:</b>\n<code>" . htmlspecialchars($cfg, ENT_QUOTES, 'UTF-8') . "</code>\n\n";
-            if (mb_strlen($chunk . $entry) > 3600) {
+            $chunk = $header;
+            $chunks = [];
+            foreach ($configs as $idx => $cfg) {
+                $num = $idx + 1;
+                $entry = "🔹 <b>کانفیگ #{$num}:</b>\n<code>" . htmlspecialchars($cfg, ENT_QUOTES, 'UTF-8') . "</code>\n\n";
+                if (mb_strlen($chunk . $entry) > 3600) {
+                    $chunks[] = $chunk;
+                    $chunk = $entry;
+                } else {
+                    $chunk .= $entry;
+                }
+            }
+            if (trim($chunk) !== '') {
                 $chunks[] = $chunk;
-                $chunk = $entry;
-            } else {
-                $chunk .= $entry;
+            }
+
+            $totalChunks = count($chunks);
+            foreach ($chunks as $i => $msgText) {
+                $kb = ($i === $totalChunks - 1) ? $navKb : null;
+                sendmessage($from_id, $msgText, $kb, 'HTML');
             }
         }
-        if (trim($chunk) !== '') {
-            $chunks[] = $chunk;
-        }
 
-        $totalChunks = count($chunks);
-        foreach ($chunks as $i => $msgText) {
-            $kb = ($i === $totalChunks - 1) ? $navKb : null;
-            sendmessage($from_id, $msgText, $kb, 'HTML');
+        if (!empty($wgLinks) && function_exists('sendWireguardFiles')) {
+            sendWireguardFiles($from_id, $wgLinks, (string) $invoice['username']);
         }
         return true;
     }
