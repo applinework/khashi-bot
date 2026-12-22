@@ -1595,17 +1595,17 @@ function show_menu() {
         _cols 22 " ${C_KEY}[1]${CR} Install" 26 "${C_KEY}[4]${CR} Update PHP${m4}" 32 "${C_KEY}[7]${CR} Migrate Free → Pro ${C_DIM}(Beta)${CR}"
         _cols 22 " ${C_KEY}[2]${CR} Update${m2}" 26 "${C_KEY}[5]${CR} Renew SSL${m5}" 32 "${C_KEY}[8]${CR} Help & parameters"
         _cols 22 " ${C_KEY}[3]${CR} Remove" 26 "${C_KEY}[6]${CR} Backup database" 32 "${C_KEY}[9]${CR} Import database ${C_DIM}(Beta)${CR}"
-        _cols 22 " ${C_KEY}[10]${CR} Change token" 26 "" 32 "${C_KEY}[0]${CR} Exit"
+        _cols 22 " ${C_KEY}[10]${CR} Change token" 26 " ${C_KEY}[11]${CR} Change domain" 32 "${C_KEY}[0]${CR} Exit"
     else
         _cols 20 " ${C_KEY}[1]${CR} Install" 20 "${C_KEY}[6]${CR} Backup"
         _cols 20 " ${C_KEY}[2]${CR} Update${m2}" 20 "${C_KEY}[7]${CR} Migrate"
         _cols 20 " ${C_KEY}[3]${CR} Remove" 20 "${C_KEY}[8]${CR} Help"
         _cols 20 " ${C_KEY}[4]${CR} PHP${m4}" 20 "${C_KEY}[9]${CR} Import"
         _cols 20 " ${C_KEY}[5]${CR} SSL${m5}" 20 "${C_KEY}[10]${CR} Change token"
-        _cols 20 "" 20 "${C_KEY}[0]${CR} Exit"
+        _cols 20 " ${C_KEY}[11]${CR} Change domain" 20 "${C_KEY}[0]${CR} Exit"
     fi
     _rule
-    printf " ${C_PROMPT}❯${CR} Select ${C_DIM}[0-10]${CR}: "
+    printf " ${C_PROMPT}❯${CR} Select ${C_DIM}[0-11]${CR}: "
     read -r option || exit 0
     case $option in
         1) install_bot ;;
@@ -1618,10 +1618,98 @@ function show_menu() {
         8) show_help_screen ;;
         9) import_bot ;;
         10) change_bot_token ;;
+        11) change_bot_domain ;;
         0) echo -e "\n${C_OK}Exiting...${CR}"; exit 0 ;;
         *) echo -e "\n${C_BAD}Invalid option. Please try again.${CR}"; sleep 1; continue ;;
     esac
     done
+}
+
+function change_bot_domain() {
+    clear
+    banner "Change Bot Domain" "${C_DIM}SSL + Apache + Webhook auto-updated (DB untouched)${CR}"
+    local cfg="$BOT_DIR_DEFAULT/config.php"
+    if [ ! -f "$cfg" ]; then
+        printf " ${C_BAD}●${CR} ${C_BAD}KashiBot is not installed (%s not found).${CR}\n" "$cfg"
+        echo ""
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+        return 1
+    fi
+
+    local old_domain
+    old_domain="$(php -r 'require $argv[1]; echo $domainhosts ?? "";' "$cfg" 2>/dev/null || true)"
+    printf " ${C_DIM}Current domain:${CR} ${C_TITLE}%s${CR}\n\n" "${old_domain:-unknown}"
+
+    local new_domain="${ARG_DOMAIN:-}"
+    if [ -z "$new_domain" ]; then
+        printf " ${C_DIM}Enter the new domain (without https://, e.g. bot2.yourdomain.ir):${CR}\n"
+        printf " ${C_PROMPT}❯${CR} New Domain: "
+        read -r new_domain
+    fi
+    new_domain="$(echo "$new_domain" | tr -d '[:space:]' | sed -E 's#^https?://##; s#/.*$##')"
+
+    if ! echo "$new_domain" | grep -qE '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'; then
+        printf "\n ${C_BAD}●${CR} ${C_BAD}Invalid domain format. Nothing was changed.${CR}\n"
+        echo ""
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+        return 1
+    fi
+
+    cp "$cfg" "${cfg}.bak.$(date +%Y%m%d_%H%M%S)"
+    php -r '
+        $cfg = $argv[1];
+        $dom = $argv[2];
+        $raw = file_get_contents($cfg);
+        $domEsc = addcslashes($dom, "\\\x27");
+        $raw = preg_replace("/(\\\$domainhosts\s*=\s*)([\x27\"])[^\x27\"]*\\2/", "$1\x27" . $domEsc . "\x27", $raw, 1);
+        file_put_contents($cfg, $raw);
+    ' "$cfg" "$new_domain"
+    chown www-data:www-data "$cfg" 2>/dev/null || true
+
+    printf "\n ${C_DIM}[1/3] Configuring Apache VirtualHost for %s...${CR}\n" "$new_domain"
+    cat > "/etc/apache2/sites-available/${new_domain}.conf" <<VHOST
+<VirtualHost *:80>
+    ServerName ${new_domain}
+    DocumentRoot ${BOT_DIR_DEFAULT}
+    <Directory ${BOT_DIR_DEFAULT}>
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog \${APACHE_LOG_DIR}/${new_domain}-error.log
+    CustomLog \${APACHE_LOG_DIR}/${new_domain}-access.log combined
+</VirtualHost>
+VHOST
+    a2ensite "${new_domain}.conf" >/dev/null 2>&1 || true
+    a2enmod rewrite ssl headers >/dev/null 2>&1 || true
+    systemctl reload apache2 >/dev/null 2>&1 || true
+
+    printf " ${C_DIM}[2/3] Issuing SSL certificate via Certbot (if DNS points here)...${CR}\n"
+    if command -v certbot >/dev/null 2>&1; then
+        certbot --apache -d "$new_domain" --non-interactive --agree-tos --register-unsafely-without-email --redirect >/dev/null 2>&1 || true
+    fi
+    systemctl reload apache2 >/dev/null 2>&1 || true
+
+    printf " ${C_DIM}[3/3] Updating Telegram webhook & syncing settings...${CR}\n"
+    (cd "$BOT_DIR_DEFAULT" && php table.php >/dev/null 2>&1) || true
+
+    local bot_tok wh_url
+    bot_tok="$(php -r 'require $argv[1]; echo $APIKEY ?? "";' "$cfg" 2>/dev/null || true)"
+    if [ -n "$bot_tok" ]; then
+        wh_url="$(curl -fsS --max-time 12 "https://api.telegram.org/bot${bot_tok}/getWebhookInfo" 2>/dev/null | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["result"]["url"] ?? "";')"
+    fi
+
+    printf "\n ${C_OK}●${CR} ${C_OK}Domain changed to %s successfully! Database & users untouched.${CR}\n" "$new_domain"
+    [ -n "$wh_url" ] && printf " ${C_OK}●${CR} Active Webhook: ${C_DIM}%s${CR}\n" "$wh_url"
+    printf " ${C_OK}●${CR} Mini App URL:   ${C_DIM}https://%s/app/${CR}\n" "$new_domain"
+    printf " ${C_OK}●${CR} SMS Webhook:    ${C_DIM}https://%s/api/sms_webhook.php?secret=<SECRET>${CR}\n" "$new_domain"
+    echo ""
+    if [ -z "${ARG_DOMAIN:-}" ]; then
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+    fi
+    return 0
 }
 
 function change_bot_token() {
@@ -3390,7 +3478,7 @@ process_arguments() {
     local cmd="menu"
     # First non-flag token is the command
     case "$1" in
-        install|update|remove|migrate|renew|backup|import|update-php|token|change-token|menu) cmd="$1"; shift ;;
+        install|update|remove|migrate|renew|backup|import|update-php|token|change-token|domain|change-domain|menu) cmd="$1"; shift ;;
         -h|--help) print_usage; exit 0 ;;
         "") cmd="menu" ;;
         --*) cmd="menu" ;;            # only flags given -> menu, but still parse flags
@@ -3422,6 +3510,7 @@ process_arguments() {
         import)  import_bot ;;
         update-php) update_php ;;
         token|change-token) change_bot_token ;;
+        domain|change-domain) change_bot_domain ;;
         menu|*)  show_menu ;;
     esac
 }
