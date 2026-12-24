@@ -4961,21 +4961,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $PaySettingname = $card_info['namecard'];
         /* freed */
         $cardQuery = null;
-        $smsAutoEnabled = config_get('setting', 'sms_autoverify_enabled') === '1';
+        $pdo->prepare("UPDATE payment_report SET payment_Status = 'expire' WHERE id_user = ? AND payment_Status = 'Unpaid' AND dec_not_confirmed LIKE 'AUTOPAY:%'")->execute([$from_id]);
         $finalCartAmount = intval($user['Processing_value']);
-        if ($smsAutoEnabled) {
-            $cutoff = date('Y/m/d H:i:s', time() - 5400);
-            $stmtUsed = $pdo->prepare("SELECT price FROM payment_report WHERE payment_Status IN ('Unpaid', 'waiting') AND Payment_Method = 'cart to cart' AND time >= ?");
-            $stmtUsed->execute([$cutoff]);
-            $usedAmounts = array_flip(array_map('intval', $stmtUsed->fetchAll(PDO::FETCH_COLUMN)));
-            for ($attempt = 0; $attempt < 40; $attempt++) {
-                $candidate = $finalCartAmount + random_int(101, 999);
-                if (!isset($usedAmounts[$candidate])) {
-                    $finalCartAmount = $candidate;
-                    break;
-                }
-            }
-        }
         $valueprice = number_format($finalCartAmount);
         $price_copy_toman = (string) $finalCartAmount;
         $price_copy = (string) ($finalCartAmount * 10);
@@ -4985,14 +4972,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             '{name_card}' => $PaySettingname,
         ];
         $textcart = strtr($textbotlang['textbot']['cart'], $replacements);
-        if ($smsAutoEnabled) {
-            $expireMin = max(1, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
-            $rialFmt = number_format($finalCartAmount * 10);
-            $textcart .= "\n\n🔐 <b>تایید خودکار با پیامک بانک فعال است!</b>\n"
-                . "⚠️ لطفاً <b>دقیقاً</b> مبلغ <code>{$price_copy_toman}</code> تومان (معادل <code>{$price_copy}</code> ریال / {$rialFmt} ریال) را واریز کنید.\n"
-                . "⏳ <b>مهلت پرداخت این فاکتور:</b> {$expireMin} دقیقه (پس از آن فاکتور خودکار باطل می‌شود).\n"
-                . "✅ به محض دریافت پیامک بانک، پرداخت شما <b>خودکار و فوری</b> تایید می‌شود.";
-        }
         $dateacc = date('Y/m/d H:i:s');
         $randomString = bin2hex(random_bytes(5));
         $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method) VALUES (?,?,?,?,?,?)");
@@ -5001,7 +4980,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $stmt->execute([$from_id, $randomString, $dateacc, $finalCartAmount, $payment_Status, $Payment_Method]);
         linkPaymentToOrder($randomString, $user);
         deletemessage($from_id, $message_id);
-        if ($smsAutoEnabled || $setting['statuscopycart'] == "1") {
+        if ($setting['statuscopycart'] == "1") {
             $sendresidcart = json_encode([
                 'inline_keyboard' => [
                     [

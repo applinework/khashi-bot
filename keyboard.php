@@ -251,6 +251,7 @@ $setting_panel = json_encode([
 $PaySettingcard = getPaySettingValue("Cartstatus");
 $PaySettingpv = getPaySettingValue("Cartstatuspv");
 $usernamecart = getPaySettingValue("CartDirect");
+$smsAutoPayOn = (config_get('setting', 'sms_autoverify_enabled') === '1');
 $step_payment = [
     'inline_keyboard' => []
 ];
@@ -258,6 +259,15 @@ if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1) {
     if ($PaySettingpv == "oncardpv") {
         $step_payment['inline_keyboard'][] = [
             ['text' => $textbotlang['textbot']['cartToCart'], 'url' => "https://t.me/$usernamecart", 'style' => 'success'],
+        ];
+    } elseif ($smsAutoPayOn && !empty($from_id) && !empty($domainhosts) && !empty($APIKEY)) {
+        $autoPaySig = hash_hmac('sha256', 'autopay:' . (string) $from_id, md5((string) $APIKEY));
+        $autoPayUrl = 'https://' . rtrim((string) $domainhosts, '/') . '/app/autopay.php?uid=' . urlencode((string) $from_id) . '&sig=' . $autoPaySig;
+        $step_payment['inline_keyboard'][] = [
+            ['text' => '⚡️ تایید خودکار', 'web_app' => ['url' => $autoPayUrl], 'style' => 'success'],
+        ];
+        $step_payment['inline_keyboard'][] = [
+            ['text' => '📸 ارسال فیش (تایید دستی)', 'callback_data' => "cart_to_offline", 'style' => 'primary'],
         ];
     } else {
         $step_payment['inline_keyboard'][] = [

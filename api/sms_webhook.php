@@ -39,7 +39,7 @@ function khashiNormalizeDigits(string $str): string
 function khashiParseBankSmsDeposits(string $rawSms): array
 {
     $text = khashiNormalizeDigits($rawSms);
-    $depositKeywords = ['واریز', 'انتقال به', 'دریافت', 'بستانکار', 'شبا', 'پایا', 'ساتنا', 'افزایش موجودی', 'واریز شد', 'واریزی'];
+    $depositKeywords = ['واریز', 'انتقال به', 'دریافت', 'بستانکار', 'شبا', 'پایا', 'ساتنا', 'افزایش موجودی', 'واریز شد', 'واریزی', 'نشست', 'به حساب شما', 'پل'];
     $debitKeywords   = ['برداشت', 'خرید', 'کسر', 'بدهکار', 'انتقال از', 'پرداخت قبض', 'کارمزد'];
 
     $hasDeposit = false;
@@ -155,7 +155,7 @@ if (!$parsed['is_deposit'] || empty($parsed['amounts'])) {
 }
 
 // 4. Match against open card-to-card invoices within the configured expiry window (Rials OR Tomans)
-$expireMin = max(1, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
+$expireMin = max(30, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 30));
 $cutoff = date('Y/m/d H:i:s', time() - (($expireMin * 60) + 120));
 $stmt = $pdo->prepare(
     "SELECT * FROM payment_report
@@ -213,6 +213,10 @@ $setting = config_all('setting');
 $textbotlang = languagechange();
 
 DirectPayment($orderId, __DIR__ . '/../images.jpg');
+step('home', $matchedInvoice['id_user']);
+if (!empty($matchedInvoice['message_id'])) {
+    deletemessage($matchedInvoice['id_user'], (int) $matchedInvoice['message_id']);
+}
 
 // Apply cashback if configured
 $priceCashback = config_get('pay', 'chashbackcart');
