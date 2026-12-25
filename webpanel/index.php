@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/auth.php';
+$providedGateKey = trim((string) ($_GET['k'] ?? ''));
+if (!wp_gate_allowed($providedGateKey)) {
+    wp_render_stealth_404();
+}
 $botName = htmlspecialchars(function_exists('khashiAutoBotDisplayName') ? khashiAutoBotDisplayName() : 'KashiBot', ENT_QUOTES, 'UTF-8');
-$prefillUser = htmlspecialchars(trim((string) ($_GET['u'] ?? '')), ENT_QUOTES, 'UTF-8');
 $wpDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/webpanel/index.php')), '/');
 $botBaseDir = rtrim(str_replace('\\', '/', dirname($wpDir)), '/');
 $fontBase = htmlspecialchars($botBaseDir . '/app/fonts', ENT_QUOTES, 'UTF-8');
@@ -10,6 +13,7 @@ $csrfToken = wp_csrf_token();
 ?><!DOCTYPE html>
 <html lang="fa" dir="rtl" data-theme="dark">
 <head>
+<base href="<?= htmlspecialchars($wpDir . '/', ENT_QUOTES, 'UTF-8') ?>">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>پنل وب مدیریت — <?= $botName ?></title>
@@ -399,7 +403,7 @@ $csrfToken = wp_csrf_token();
     <form id="loginForm">
       <div class="field">
         <label>نام کاربری</label>
-        <input type="text" id="loginUser" class="ltr" value="<?= $prefillUser ?>" placeholder="admin" required autocomplete="username">
+        <input type="text" id="loginUser" class="ltr" placeholder="admin" required autocomplete="username">
       </div>
       <div class="field">
         <label>رمز عبور</label>
@@ -690,7 +694,7 @@ $csrfToken = wp_csrf_token();
 
         <!-- TAB: ACCOUNT -->
         <section id="tab-account" class="tab-sec hidden">
-          <div class="card"><div class="card-head"><h3>لینک ورود اختصاصی شما</h3></div><div class="inline-row"><input id="myLink" class="ltr mono inp" readonly style="flex:1;min-width:220px"><button class="btn btn-blue" onclick="copyVal(myLink.value,'لینک اختصاصی کپی شد')">کپی لینک</button></div></div>
+          <div class="card"><div class="card-head"><h3>لینک ورود مخفی و اختصاصی شما</h3></div><div class="inline-row"><input id="myLink" class="ltr mono inp" readonly style="flex:1;min-width:220px"><button class="btn btn-blue" onclick="copyVal(myLink.value,'لینک مخفی کپی شد')">کپی لینک</button><button class="btn btn-red" onclick="confirmRegenLink()">سوزاندن و ساخت لینک جدید</button></div><p style="font-size:12px;color:var(--muted);margin-top:10px">آدرس مستقیم <code>/webpanel/</code> برای همه خطای 404 برمی‌گرداند و فقط از طریق این لینک مخفی می‌توانید وارد شوید.</p></div>
           <div class="card">
             <div class="card-head"><h3>تغییر نام کاربری و رمز عبور</h3></div>
             <form id="credForm">
@@ -1046,6 +1050,17 @@ async function delDc(id) { const d = await api('discount_delete', { id }); if (d
 
 async function sendDm() { const d = await api('send_dm', { user_id: dmUid.value, message: dmMsg.value }); if (d.ok) { dmMsg.value = ''; toast('پیام ارسال شد'); } else toast(d.error, true); }
 function confirmBc() { if (!bcMsg.value.trim()) return toast('متن پیام خالی است', true); openModal('ارسال پیام همگانی', 'این پیام به تمام کاربران فعال ارسال شود؟', '', 'ارسال به همه', async () => { closeModal(); toast('در حال ارسال...'); const d = await api('send_broadcast', { message: bcMsg.value }); if (d.ok) { bcMsg.value = ''; toast(`ارسال موفق به ${d.sent} از ${d.total}`); } else toast(d.error, true); }, 'btn-mint'); }
+
+function confirmRegenLink() {
+  openModal('تغییر لینک مخفی پنل وب', 'لینک قبلی بلافاصله باطل می‌شود و دیگر باز نخواهد شد. لینک جدید تولید شود؟', '', 'بله، لینک جدید بساز', async () => {
+    closeModal();
+    const d = await api('regen_secret_link', {});
+    if (!d.ok) return toast(d.error || 'خطا', true);
+    myLink.value = d.link;
+    try { history.replaceState(null, '', d.link); } catch (e) {}
+    toast('لینک مخفی جدید ساخته شد و قبلی باطل گردید');
+  }, 'btn-red');
+}
 
 credForm.addEventListener('submit', async e => {
   e.preventDefault();

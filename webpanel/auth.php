@@ -131,13 +131,48 @@ function wp_base_url(): string
     global $domainhosts;
     $rawHost = rtrim((string) ($domainhosts ?? ($_SERVER['HTTP_HOST'] ?? '')), '/');
     $cleanHost = preg_replace('#^https?://#i', '', $rawHost);
-    $cleanHost = explode('/', (string) $cleanHost)[0];
     return 'https://' . $cleanHost . '/webpanel/';
 }
 
-function wp_admin_link(string $username): string
+function wp_secret_key(bool $forceRegen = false): string
 {
-    return wp_base_url() . '?u=' . rawurlencode($username);
+    $key = trim((string) (config_get('setting', 'webpanel_secret_key') ?? ''));
+    if ($forceRegen || strlen($key) < 16) {
+        $key = bin2hex(random_bytes(12));
+        config_set('setting', 'webpanel_secret_key', $key);
+    }
+    return $key;
+}
+
+function wp_admin_link(string $username = ''): string
+{
+    return wp_base_url() . 'p/' . wp_secret_key(false) . '/';
+}
+
+function wp_gate_allowed(?string $providedKey = null): bool
+{
+    $secret = wp_secret_key(false);
+    if ($providedKey !== null && $providedKey !== '' && hash_equals($secret, $providedKey)) {
+        $_SESSION['wp_gate_ok'] = $secret;
+        return true;
+    }
+    if (($_SESSION['wp_gate_ok'] ?? '') === $secret) {
+        return true;
+    }
+    if (wp_current_admin() !== null && ($_SESSION['wp_gate_ok'] ?? '') === $secret) {
+        return true;
+    }
+    return false;
+}
+
+function wp_render_stealth_404(): void
+{
+    http_response_code(404);
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html><head><title>404 Not Found</title></head>'
+        . '<body style="background:#0b0f17;color:#94a3b8;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">'
+        . '<div style="text-align:center"><h1 style="color:#e2e8f0;margin:0 0 8px">404</h1><p style="margin:0">Not Found</p></div></body></html>';
+    exit;
 }
 
 function wp_current_admin(): ?array

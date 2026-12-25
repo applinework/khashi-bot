@@ -1349,6 +1349,12 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             Editmessagetext($from_id, $message_id, $t, $k);
             return true;
         }
+        if ($datain === 'ks_wp_regenlink') {
+            khashiGetWebPanelSecret(true);
+            [$t, $k] = khashiStudioWebPanelView($from_id);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
         if ($datain === 'ks_wp_resetpass') {
             global $pdo;
             $newPass = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(10))), 0, 10);
@@ -1594,6 +1600,18 @@ if (!function_exists('khashiStudioBackupView')) {
     }
 }
 
+if (!function_exists('khashiGetWebPanelSecret')) {
+    function khashiGetWebPanelSecret(bool $regen = false): string
+    {
+        $key = trim((string) (config_get('setting', 'webpanel_secret_key') ?? ''));
+        if ($regen || strlen($key) < 16) {
+            $key = bin2hex(random_bytes(12));
+            config_set('setting', 'webpanel_secret_key', $key);
+        }
+        return $key;
+    }
+}
+
 if (!function_exists('khashiStudioWebPanelView')) {
     function khashiStudioWebPanelView($adminId, ?string $plainPass = null): array
     {
@@ -1603,7 +1621,8 @@ if (!function_exists('khashiStudioWebPanelView')) {
         $row = $st->fetch(PDO::FETCH_ASSOC);
         $usr = ($row && !empty($row['username'])) ? (string) $row['username'] : 'admin';
         $role = ($row && !empty($row['rule'])) ? (string) $row['rule'] : 'administrator';
-        $url = 'https://' . rtrim((string) $domainhosts, '/') . '/webpanel/?u=' . rawurlencode($usr);
+        $cleanDomain = preg_replace('#^https?://#i', '', rtrim((string) $domainhosts, '/'));
+        $url = 'https://' . $cleanDomain . '/webpanel/p/' . khashiGetWebPanelSecret(false) . '/';
 
         $passLine = $plainPass !== null
             ? "🔑 رمز عبور جدید: <code>{$plainPass}</code>\n"
@@ -1611,15 +1630,15 @@ if (!function_exists('khashiStudioWebPanelView')) {
 
         $text = "🌐 <b>پنل وب مدیریت اختصاصی شما</b>\n"
             . "━━━━━━━━━━━━━━━━━━━━\n\n"
-            . "🔗 <b>لینک ورود اختصاصی:</b>\n<code>{$url}</code>\n\n"
+            . "🔗 <b>لینک مخفی ورود (فقط با این لینک باز می‌شود):</b>\n<code>{$url}</code>\n\n"
             . "👤 نام کاربری: <code>{$usr}</code>\n"
             . $passLine
             . "🛡 سطح دسترسی: <b>{$role}</b>\n\n"
-            . "<blockquote>💡 با هر بار ورود به پنل وب، یک پیام هشدار امنیتی برای شما ارسال می‌شود و تمام تغییرات در گپ گزارشات ثبت می‌گردند.</blockquote>";
+            . "<blockquote>🔒 آدرس مستقیم <code>/webpanel/</code> برای افراد متفرقه خطای 404 نمایش می‌دهد. با هر بار ورود پیام هشدار دریافت می‌کنید.</blockquote>";
 
         $rows = [
             [['text' => '🌐 باز کردن پنل وب مدیریت', 'url' => $url, 'style' => 'success']],
-            [['text' => '📋 کپی لینک اختصاصی', 'copy_text' => ['text' => $url], 'style' => 'primary']],
+            [['text' => '📋 کپی لینک مخفی', 'copy_text' => ['text' => $url], 'style' => 'primary']],
         ];
         if ($plainPass !== null) {
             $rows[] = [['text' => '📋 کپی رمز عبور جدید', 'copy_text' => ['text' => $plainPass], 'style' => 'success']];
@@ -1628,6 +1647,7 @@ if (!function_exists('khashiStudioWebPanelView')) {
             ['text' => '🔄 ساخت رمز جدید', 'callback_data' => 'ks_wp_resetpass', 'style' => 'success'],
             ['text' => '✏️ تغییر یوزرنیم/رمز', 'callback_data' => 'ks_wp_setcred', 'style' => 'primary'],
         ];
+        $rows[] = [['text' => '🔐 تغییر لینک مخفی (سوزاندن قبلی)', 'callback_data' => 'ks_wp_regenlink', 'style' => 'danger']];
         $rows[] = [['text' => '🔙 بازگشت به پنل مدیریت', 'callback_data' => 'admin', 'style' => 'danger']];
 
         return [$text, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];

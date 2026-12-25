@@ -51,12 +51,16 @@ function wp_clean_domain(): string
 {
     global $domainhosts;
     $raw = rtrim((string) ($domainhosts ?? ($_SERVER['HTTP_HOST'] ?? '')), '/');
-    $clean = preg_replace('#^https?://#i', '', $raw);
-    return explode('/', (string) $clean)[0];
+    return (string) preg_replace('#^https?://#i', '', $raw);
 }
 
 $action = trim((string) ($_GET['action'] ?? $_POST['action'] ?? ''));
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+
+// Stealth gate: block all API access (including login) unless session passed the secret URL
+if (!wp_gate_allowed(trim((string) ($_GET['k'] ?? '')))) {
+    wp_json(['ok' => false, 'error' => 'Not Found'], 404);
+}
 
 // Require CSRF for all POST actions except login
 if ($method === 'POST' && $action !== 'login') {
@@ -140,6 +144,16 @@ try {
         @sendmessage($admin['id_admin'], "✅ <b>اطلاعات ورود پنل وب شما تغییر یافت!</b>\n\n👤 نام کاربری جدید: <code>{$newUser}</code>\n🔗 لینک اختصاصی: <code>{$newLink}</code>", null, 'HTML');
 
         wp_json(['ok' => true, 'username' => $newUser, 'link' => $newLink]);
+    }
+
+    if ($action === 'regen_secret_link' && $method === 'POST') {
+        $admin = wp_require_admin(false);
+        $newKey = wp_secret_key(true);
+        $_SESSION['wp_gate_ok'] = $newKey;
+        $newLink = wp_admin_link();
+        wp_send_report('تغییر لینک مخفی پنل وب', "🔐 کلید مخفی قبلی باطل شد و لینک جدید ساخته گردید.", 'otherreport', $admin);
+        @sendmessage($admin['id_admin'], "🔐 <b>لینک مخفی ورود به پنل وب تغییر یافت!</b>\n\nلینک قبلی باطل شد.\n🔗 لینک جدید:\n<code>{$newLink}</code>", null, 'HTML');
+        wp_json(['ok' => true, 'link' => $newLink]);
     }
 
     // ── DASHBOARD ──
