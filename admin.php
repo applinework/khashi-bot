@@ -54,6 +54,7 @@ $aboutBotKeyboard = json_encode([
             ['text' => $textbotlang['keyboard']['cronStatus'], 'callback_data' => 'adm_go:cron', 'style' => 'success'],
         ],
         [['text' => '🎨 استودیو شخصی‌سازی کامل ربات', 'callback_data' => 'ks_home', 'style' => 'primary']],
+        [['text' => '🌐 پنل وب مدیریت (لینک / رمز)', 'callback_data' => 'ks_webpanel_hub', 'style' => 'success']],
         [
             ['text' => '📲 پیامک بانک', 'callback_data' => 'ks_sms_hub', 'style' => 'success'],
             ['text' => '🗄 بکاپ خودکار', 'callback_data' => 'ks_backup_hub', 'style' => 'success'],

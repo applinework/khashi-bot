@@ -1343,6 +1343,60 @@ if (!function_exists('khashiHandleStudioAdmin')) {
             return true;
         }
 
+        // Dedicated Web Admin Panel Hub
+        if ($datain === 'ks_webpanel_hub') {
+            [$t, $k] = khashiStudioWebPanelView($from_id);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_wp_resetpass') {
+            global $pdo;
+            $newPass = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(10))), 0, 10);
+            $hash = password_hash($newPass, PASSWORD_BCRYPT);
+            $st = $pdo->prepare('UPDATE admin SET password = ? WHERE id_admin = ?');
+            $st->execute([$hash, (string) $from_id]);
+            clearSelectCache('admin');
+            [$t, $k] = khashiStudioWebPanelView($from_id, $newPass);
+            Editmessagetext($from_id, $message_id, $t, $k);
+            return true;
+        }
+        if ($datain === 'ks_wp_setcred') {
+            step('ks_wp_savecred', $from_id);
+            sendmessage(
+                $from_id,
+                "✏️ <b>تغییر نام کاربری و رمز عبور پنل وب</b>\n\nبه فرمت <code>username:password</code> ارسال کنید (مثال: <code>admin:MyPass123</code>)\nیا فقط رمز جدید (حداقل ۶ کاراکتر) را بفرستید:",
+                $backadmin,
+                'HTML'
+            );
+            return true;
+        }
+        if (($user['step'] ?? '') === 'ks_wp_savecred') {
+            global $pdo;
+            $raw = trim((string) $text);
+            step('home', $from_id);
+            if (str_contains($raw, ':')) {
+                [$newU, $newP] = array_map('trim', explode(':', $raw, 2));
+                if (!preg_match('/^[A-Za-z0-9_.-]{3,40}$/', $newU) || strlen($newP) < 6) {
+                    sendmessage($from_id, "⛔️ نام کاربری باید ۳-۴۰ کاراکتر انگلیسی و رمز حداقل ۶ کاراکتر باشد.", $keyboardadmin, 'HTML');
+                    return true;
+                }
+                $pdo->prepare('UPDATE admin SET username = ?, password = ? WHERE id_admin = ?')
+                    ->execute([$newU, password_hash($newP, PASSWORD_BCRYPT), (string) $from_id]);
+            } else {
+                if (strlen($raw) < 6) {
+                    sendmessage($from_id, "⛔️ رمز عبور باید حداقل ۶ کاراکتر باشد.", $keyboardadmin, 'HTML');
+                    return true;
+                }
+                $newP = $raw;
+                $pdo->prepare('UPDATE admin SET password = ? WHERE id_admin = ?')
+                    ->execute([password_hash($newP, PASSWORD_BCRYPT), (string) $from_id]);
+            }
+            clearSelectCache('admin');
+            [$t, $k] = khashiStudioWebPanelView($from_id, $newP);
+            sendmessage($from_id, "✅ اطلاعات ورود پنل وب شما با موفقیت بروزرسانی شد!\n\n" . $t, $k, 'HTML');
+            return true;
+        }
+
         // Mini App Customization Hub
         if ($datain === 'ks_miniapp_hub') {
             [$t, $k] = khashiStudioMiniAppView();
@@ -1537,6 +1591,46 @@ if (!function_exists('khashiStudioBackupView')) {
             . "▫️ <b>گپ/کانال گزارشات:</b> {$channelText}\n"
             . "▫️ <b>آخرین ارسال:</b> <code>{$lastRunText}</code>";
         return [$text, $kb];
+    }
+}
+
+if (!function_exists('khashiStudioWebPanelView')) {
+    function khashiStudioWebPanelView($adminId, ?string $plainPass = null): array
+    {
+        global $pdo, $domainhosts;
+        $st = $pdo->prepare('SELECT username, rule FROM admin WHERE id_admin = ? LIMIT 1');
+        $st->execute([(string) $adminId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        $usr = ($row && !empty($row['username'])) ? (string) $row['username'] : 'admin';
+        $role = ($row && !empty($row['rule'])) ? (string) $row['rule'] : 'administrator';
+        $url = 'https://' . rtrim((string) $domainhosts, '/') . '/webpanel/?u=' . rawurlencode($usr);
+
+        $passLine = $plainPass !== null
+            ? "🔑 رمز عبور جدید: <code>{$plainPass}</code>\n"
+            : "🔑 رمز عبور: <i>(برای مشاهده یا تغییر روی دکمه زیر بزنید)</i>\n";
+
+        $text = "🌐 <b>پنل وب مدیریت اختصاصی شما</b>\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n\n"
+            . "🔗 <b>لینک ورود اختصاصی:</b>\n<code>{$url}</code>\n\n"
+            . "👤 نام کاربری: <code>{$usr}</code>\n"
+            . $passLine
+            . "🛡 سطح دسترسی: <b>{$role}</b>\n\n"
+            . "<blockquote>💡 با هر بار ورود به پنل وب، یک پیام هشدار امنیتی برای شما ارسال می‌شود و تمام تغییرات در گپ گزارشات ثبت می‌گردند.</blockquote>";
+
+        $rows = [
+            [['text' => '🌐 باز کردن پنل وب مدیریت', 'url' => $url, 'style' => 'success']],
+            [['text' => '📋 کپی لینک اختصاصی', 'copy_text' => ['text' => $url], 'style' => 'primary']],
+        ];
+        if ($plainPass !== null) {
+            $rows[] = [['text' => '📋 کپی رمز عبور جدید', 'copy_text' => ['text' => $plainPass], 'style' => 'success']];
+        }
+        $rows[] = [
+            ['text' => '🔄 ساخت رمز جدید', 'callback_data' => 'ks_wp_resetpass', 'style' => 'success'],
+            ['text' => '✏️ تغییر یوزرنیم/رمز', 'callback_data' => 'ks_wp_setcred', 'style' => 'primary'],
+        ];
+        $rows[] = [['text' => '🔙 بازگشت به پنل مدیریت', 'callback_data' => 'admin', 'style' => 'danger']];
+
+        return [$text, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
     }
 }
 
