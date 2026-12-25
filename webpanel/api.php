@@ -162,19 +162,29 @@ try {
         $stMonth->execute([$monthPrefix]);
         $monthRev = (int) $stMonth->fetchColumn();
 
-        // Last 7 days chart
+        // Last 7 days chart (revenue + transaction count)
         $chart = [];
         $weekTotal = 0;
         for ($i = 6; $i >= 0; $i--) {
             $dayKey = date('Y/m/d', time() - ($i * 86400));
-            $stD = $pdo->prepare("SELECT COALESCE(SUM(CAST(price AS UNSIGNED)),0) FROM payment_report WHERE payment_Status = 'paid' AND time LIKE ? AND Payment_Method NOT IN ('add balance by admin','low balance by admin')");
+            $stD = $pdo->prepare("SELECT COALESCE(SUM(CAST(price AS UNSIGNED)),0) AS total, COUNT(*) AS cnt FROM payment_report WHERE payment_Status = 'paid' AND time LIKE ? AND Payment_Method NOT IN ('add balance by admin','low balance by admin')");
             $stD->execute([$dayKey . '%']);
-            $val = (int) $stD->fetchColumn();
+            $rowD = $stD->fetch(PDO::FETCH_ASSOC) ?: ['total' => 0, 'cnt' => 0];
+            $val = (int) ($rowD['total'] ?? 0);
+            $cnt = (int) ($rowD['cnt'] ?? 0);
             $weekTotal += $val;
             $chart[] = [
                 'day'   => date('m/d', time() - ($i * 86400)),
                 'total' => $val,
+                'count' => $cnt,
             ];
+        }
+
+        $panelBreakdown = [];
+        try {
+            $panelBreakdown = $pdo->query("SELECT COALESCE(NULLIF(Service_location,''), 'نامشخص') AS name, COUNT(*) AS cnt FROM invoice WHERE Status IN ('active','sendedwarn','send_on_hold') GROUP BY Service_location ORDER BY cnt DESC LIMIT 4")->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $panelBreakdown = [];
         }
 
         $recent = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time FROM payment_report {$payOrder} LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
@@ -190,8 +200,9 @@ try {
                 'month'   => $monthRev,
                 'week'    => $weekTotal,
             ],
-            'chart'  => $chart,
-            'recent' => $recent,
+            'chart'     => $chart,
+            'breakdown' => $panelBreakdown,
+            'recent'    => $recent,
         ]);
     }
 
