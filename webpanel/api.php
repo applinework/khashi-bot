@@ -26,6 +26,35 @@ function wp_body(): array
     return is_array($_POST) ? $_POST : [];
 }
 
+function wp_has_col(PDO $pdo, string $table, string $col): bool
+{
+    static $cache = [];
+    $allowed = ['payment_report', 'marzban_panel', 'product', 'category', 'channels', 'discountsell', 'invoice', 'user', 'card_number', 'admin'];
+    if (!in_array($table, $allowed, true)) {
+        return false;
+    }
+    $key = $table . '.' . $col;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $st = $pdo->prepare("SHOW COLUMNS FROM `{$table}` LIKE ?");
+        $st->execute([$col]);
+        $cache[$key] = (bool) $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
+}
+
+function wp_clean_domain(): string
+{
+    global $domainhosts;
+    $raw = rtrim((string) ($domainhosts ?? ($_SERVER['HTTP_HOST'] ?? '')), '/');
+    $clean = preg_replace('#^https?://#i', '', $raw);
+    return explode('/', (string) $clean)[0];
+}
+
 $action = trim((string) ($_GET['action'] ?? $_POST['action'] ?? ''));
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
@@ -54,11 +83,18 @@ try {
     if ($action === 'me') {
         $admin = wp_require_admin(false);
         $botName = function_exists('khashiAutoBotDisplayName') ? khashiAutoBotDisplayName() : 'KashiBot';
+        $pendingCount = 0;
+        try {
+            $pendingCount = (int) $pdo->query("SELECT COUNT(*) FROM payment_report WHERE payment_Status = 'waiting'")->fetchColumn();
+        } catch (Throwable $e) {
+            $pendingCount = 0;
+        }
         wp_json([
             'ok'       => true,
             'csrf'     => wp_csrf_token(),
             'bot_name' => $botName,
-            'domain'   => (string) ($domainhosts ?? ''),
+            'domain'   => wp_clean_domain(),
+            'pending'  => $pendingCount,
             'admin'    => [
                 'id_admin' => (string) $admin['id_admin'],
                 'username' => (string) $admin['username'],
@@ -108,13 +144,15 @@ try {
 
     // ── DASHBOARD ──
     if ($action === 'dashboard') {
-        $admin = wp_require_admin(false);
-        $totalUsers   = (int) $pdo->query('SELECT COUNT(*) FROM user')->fetchColumn();
-        $activeSrv    = (int) $pdo->query("SELECT COUNT(*) FROM invoice WHERE Status IN ('active','sendedwarn','send_on_hold')")->fetchColumn();
-        $pendingRcpt  = (int) $pdo->query("SELECT COUNT(*) FROM payment_report WHERE payment_Status = 'waiting'")->fetchColumn();
-        $totalPanels  = (int) $pdo->query('SELECT COUNT(*) FROM marzban_panel')->fetchColumn();
-        $todayPrefix  = date('Y/m/d') . '%';
-        $monthPrefix  = date('Y/m/') . '%';
+        wp_require_admin(false);
+        $payOrder = wp_has_col($pdo, 'payment_report', 'id') ? 'ORDER BY id DESC' : 'ORDER BY time DESC';
+
+        $totalUsers  = (int) $pdo->query('SELECT COUNT(*) FROM user')->fetchColumn();
+        $activeSrv   = (int) $pdo->query("SELECT COUNT(*) FROM invoice WHERE Status IN ('active','sendedwarn','send_on_hold')")->fetchColumn();
+        $pendingRcpt = (int) $pdo->query("SELECT COUNT(*) FROM payment_report WHERE payment_Status = 'waiting'")->fetchColumn();
+        $totalPanels = (int) $pdo->query('SELECT COUNT(*) FROM marzban_panel')->fetchColumn();
+        $todayPrefix = date('Y/m/d') . '%';
+        $monthPrefix = date('Y/m/') . '%';
 
         $stToday = $pdo->prepare("SELECT COALESCE(SUM(CAST(price AS UNSIGNED)),0) FROM payment_report WHERE payment_Status = 'paid' AND time LIKE ? AND Payment_Method NOT IN ('add balance by admin','low balance by admin')");
         $stToday->execute([$todayPrefix]);
@@ -126,17 +164,20 @@ try {
 
         // Last 7 days chart
         $chart = [];
+        $weekTotal = 0;
         for ($i = 6; $i >= 0; $i--) {
             $dayKey = date('Y/m/d', time() - ($i * 86400));
             $stD = $pdo->prepare("SELECT COALESCE(SUM(CAST(price AS UNSIGNED)),0) FROM payment_report WHERE payment_Status = 'paid' AND time LIKE ? AND Payment_Method NOT IN ('add balance by admin','low balance by admin')");
             $stD->execute([$dayKey . '%']);
+            $val = (int) $stD->fetchColumn();
+            $weekTotal += $val;
             $chart[] = [
                 'day'   => date('m/d', time() - ($i * 86400)),
-                'total' => (int) $stD->fetchColumn(),
+                'total' => $val,
             ];
         }
 
-        $recent = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time FROM payment_report ORDER BY id DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
+        $recent = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time FROM payment_report {$payOrder} LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
 
         wp_json([
             'ok' => true,
@@ -147,6 +188,7 @@ try {
                 'panels'  => $totalPanels,
                 'today'   => $todayRev,
                 'month'   => $monthRev,
+                'week'    => $weekTotal,
             ],
             'chart'  => $chart,
             'recent' => $recent,
@@ -156,7 +198,8 @@ try {
     // ── VPN PANELS (administrator only) ──
     if ($action === 'panels_list') {
         wp_require_admin(true);
-        $rows = $pdo->query('SELECT * FROM marzban_panel ORDER BY display_order ASC, id DESC')->fetchAll(PDO::FETCH_ASSOC);
+        $panelOrder = wp_has_col($pdo, 'marzban_panel', 'display_order') ? 'ORDER BY display_order ASC, id DESC' : 'ORDER BY id DESC';
+        $rows = $pdo->query("SELECT * FROM marzban_panel {$panelOrder}")->fetchAll(PDO::FETCH_ASSOC);
         $types = [
             ['id' => 'marzban',     'label' => 'Marzban (مرزبان)'],
             ['id' => 'marzneshin',  'label' => 'Marzneshin (مرزنشین)'],
@@ -211,8 +254,8 @@ try {
             $actTitle = 'ویرایش پنل VPN';
         } else {
             $code = bin2hex(random_bytes(4));
-            $st = $pdo->prepare("INSERT INTO marzban_panel (code_panel, name_panel, status, url_panel, username_panel, password_panel, agent, sublink, config, MethodUsername, TestAccount, inboundid, type, time_usertest, val_usertest, linksubx, Methodextend, status_extend, on_hold_test, version_panel) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'1','0')");
-            $st->execute([$code, $name, $status, $url, $userP, $passP, $agent, $sublink, $configF, $mUser, $testAcc, $inbound, $type, $testTime, $testVol, $subx, $mExt, $sExt]);
+            $st = $pdo->prepare("INSERT INTO marzban_panel (code_panel, name_panel, status, url_panel, username_panel, password_panel, agent, sublink, config, MethodUsername, TestAccount, limit_panel, namecustom, Methodextend, conecton, linksubx, inboundid, type, inboundstatus, inbound_deactive, time_usertest, val_usertest, status_extend, subvip, changeloc, on_hold_test, version_panel) VALUES (?,?,?,?,?,?,?,?,?,?,?,'unlimted','vpn',?,'offconecton',?,?,?,'offinbounddisable','0',?,?,?,'offsubvip','offchangeloc','1','0')");
+            $st->execute([$code, $name, $status, $url, $userP, $passP, $agent, $sublink, $configF, $mUser, $testAcc, $mExt, $subx, $inbound, $type, $testTime, $testVol, $sExt]);
             $id = (int) $pdo->lastInsertId();
             $actTitle = 'افزودن پنل جدید VPN';
         }
@@ -271,8 +314,9 @@ try {
     // ── CATALOG (Categories & Products) ──
     if ($action === 'catalog_list') {
         wp_require_admin(true);
+        $prodOrder = wp_has_col($pdo, 'product', 'display_order') ? 'ORDER BY display_order ASC, id DESC' : 'ORDER BY id DESC';
         $cats = $pdo->query('SELECT * FROM category ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);
-        $prods = $pdo->query('SELECT * FROM product ORDER BY display_order ASC, id DESC')->fetchAll(PDO::FETCH_ASSOC);
+        $prods = $pdo->query("SELECT * FROM product {$prodOrder}")->fetchAll(PDO::FETCH_ASSOC);
         $panels = $pdo->query('SELECT id, name_panel, type, status FROM marzban_panel ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);
         wp_json(['ok' => true, 'categories' => $cats, 'products' => $prods, 'panels' => $panels]);
     }
@@ -311,19 +355,30 @@ try {
         $limitIp = (int) ($b['limit_ip'] ?? 0);
         $note    = trim((string) ($b['note'] ?? ''));
         $status  = ($b['status_product'] ?? 'active') === 'deactive' ? 'deactive' : 'active';
+        $hasIp   = wp_has_col($pdo, 'product', 'limit_ip');
 
         if ($name === '' || $loc === '') {
             wp_json(['ok' => false, 'error' => 'نام محصول و انتخاب پنل الزامی است.'], 400);
         }
 
         if ($id > 0) {
-            $pdo->prepare("UPDATE product SET name_product=?, price_product=?, Volume_constraint=?, Service_time=?, Location=?, category=?, agent=?, limit_ip=?, note=?, status_product=? WHERE id=?")
-                ->execute([$name, $price, $vol, $time, $loc, $cat, $agent, $limitIp, $note, $status, $id]);
+            if ($hasIp) {
+                $pdo->prepare("UPDATE product SET name_product=?, price_product=?, Volume_constraint=?, Service_time=?, Location=?, category=?, agent=?, limit_ip=?, note=?, status_product=? WHERE id=?")
+                    ->execute([$name, $price, $vol, $time, $loc, $cat, $agent, $limitIp, $note, $status, $id]);
+            } else {
+                $pdo->prepare("UPDATE product SET name_product=?, price_product=?, Volume_constraint=?, Service_time=?, Location=?, category=?, agent=?, note=?, status_product=? WHERE id=?")
+                    ->execute([$name, $price, $vol, $time, $loc, $cat, $agent, $note, $status, $id]);
+            }
             $t = 'ویرایش محصول';
         } else {
             $code = bin2hex(random_bytes(4));
-            $pdo->prepare("INSERT INTO product (code_product, name_product, price_product, Volume_constraint, Service_time, Location, category, agent, limit_ip, note, status_product, one_buy_status, hide_panel) VALUES (?,?,?,?,?,?,?,?,?,?,?,'0','{}')")
-                ->execute([$code, $name, $price, $vol, $time, $loc, $cat, $agent, $limitIp, $note, $status]);
+            if ($hasIp) {
+                $pdo->prepare("INSERT INTO product (code_product, name_product, price_product, Volume_constraint, Service_time, Location, category, agent, limit_ip, note, status_product, one_buy_status, hide_panel) VALUES (?,?,?,?,?,?,?,?,?,?,?,'0','{}')")
+                    ->execute([$code, $name, $price, $vol, $time, $loc, $cat, $agent, $limitIp, $note, $status]);
+            } else {
+                $pdo->prepare("INSERT INTO product (code_product, name_product, price_product, Volume_constraint, Service_time, Location, category, agent, note, status_product, one_buy_status, hide_panel) VALUES (?,?,?,?,?,?,?,?,?,?,'0','{}')")
+                    ->execute([$code, $name, $price, $vol, $time, $loc, $cat, $agent, $note, $status]);
+            }
             $t = 'افزودن محصول جدید';
         }
         clearSelectCache('product');
@@ -345,7 +400,7 @@ try {
         wp_require_admin(false);
         $q = trim((string) ($_GET['q'] ?? ''));
         $page = max(0, (int) ($_GET['page'] ?? 0));
-        $per = 20;
+        $per = 25;
         $off = $page * $per;
 
         if ($q !== '') {
@@ -414,36 +469,56 @@ try {
     if ($action === 'invoices_list') {
         wp_require_admin(false);
         $q = trim((string) ($_GET['q'] ?? ''));
+        $sqlCols = 'id_invoice, id_user, username, Service_location, name_product, price_product, Volume, Service_time, Status, time_sell';
         if ($q !== '') {
             $like = '%' . $q . '%';
-            $st = $pdo->prepare('SELECT id_invoice, id_user, username, Service_location, name_product, price_product, Status, time_sell FROM invoice WHERE id_user LIKE ? OR username LIKE ? OR id_invoice LIKE ? ORDER BY time_sell DESC LIMIT 30');
-            $st->execute([$like, $like, $like]);
+            $st = $pdo->prepare("SELECT {$sqlCols} FROM invoice WHERE id_user LIKE ? OR username LIKE ? OR id_invoice LIKE ? OR Service_location LIKE ? ORDER BY time_sell DESC LIMIT 30");
+            $st->execute([$like, $like, $like, $like]);
         } else {
-            $st = $pdo->query('SELECT id_invoice, id_user, username, Service_location, name_product, price_product, Status, time_sell FROM invoice ORDER BY time_sell DESC LIMIT 30');
+            $st = $pdo->query("SELECT {$sqlCols} FROM invoice ORDER BY time_sell DESC LIMIT 30");
         }
-        wp_json(['ok' => true, 'invoices' => $st->fetchAll(PDO::FETCH_ASSOC)]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            $ts = (string) ($row['time_sell'] ?? '');
+            $row['time_formatted'] = (ctype_digit($ts) && (int) $ts > 100000000) ? date('Y/m/d H:i', (int) $ts) : $ts;
+        }
+        unset($row);
+        wp_json(['ok' => true, 'invoices' => $rows]);
     }
 
     // ── FINANCE, CARDS & SMS AUTO-VERIFY ──
     if ($action === 'finance_data') {
         $admin = wp_require_admin(false);
         $isSuper = ($admin['rule'] ?? '') === 'administrator';
+        $payOrder = wp_has_col($pdo, 'payment_report', 'id') ? 'ORDER BY id DESC' : 'ORDER BY time DESC';
         $cards = $isSuper ? $pdo->query('SELECT cardnumber, namecard FROM card_number')->fetchAll(PDO::FETCH_ASSOC) : [];
-        $pending = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time, dec_not_confirmed FROM payment_report WHERE payment_Status = 'waiting' ORDER BY id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
-        $recent = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time FROM payment_report ORDER BY id DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+        $pending = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time, dec_not_confirmed FROM payment_report WHERE payment_Status = 'waiting' {$payOrder} LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+        $recent = $pdo->query("SELECT id_order, id_user, price, payment_Status, Payment_Method, time FROM payment_report {$payOrder} LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+
         $smsEnabled = config_get('setting', 'sms_autoverify_enabled') === '1';
         $smsSecret  = trim((string) (config_get('setting', 'sms_webhook_secret') ?? ''));
-        $smsUrl = ($isSuper && $smsSecret !== '') ? ('https://' . rtrim((string) $domainhosts, '/') . '/api/sms_webhook.php?secret=' . urlencode($smsSecret)) : '';
+        if ($isSuper && $smsSecret === '') {
+            $smsSecret = bin2hex(random_bytes(16));
+            config_set('setting', 'sms_webhook_secret', $smsSecret);
+        }
+        $smsUrl = ($isSuper && $smsSecret !== '') ? ('https://' . wp_clean_domain() . '/api/sms_webhook.php?secret=' . urlencode($smsSecret)) : '';
         $lastLog = (string) (config_get('setting', 'sms_webhook_last_log') ?? '');
+        $lastParsed = $lastLog !== '' ? json_decode($lastLog, true) : null;
+        if (!is_array($lastParsed)) {
+            $lastParsed = null;
+        }
+        $smsExpMin = max(1, (int) (config_get('setting', 'sms_invoice_expire_min') ?: 15));
 
         wp_json([
-            'ok'          => true,
-            'cards'       => $cards,
-            'pending'     => $pending,
-            'recent'      => $recent,
-            'sms_enabled' => $smsEnabled,
-            'sms_url'     => $smsUrl,
-            'sms_log'     => $lastLog,
+            'ok'             => true,
+            'cards'          => $cards,
+            'pending'        => $pending,
+            'recent'         => $recent,
+            'sms_enabled'    => $smsEnabled,
+            'sms_url'        => $smsUrl,
+            'sms_log'        => $lastLog,
+            'sms_log_parsed' => $lastParsed,
+            'sms_expire_min' => $smsExpMin,
         ]);
     }
 
@@ -512,6 +587,26 @@ try {
         wp_json(['ok' => true, 'sms_enabled' => ($cur === '1')]);
     }
 
+    if ($action === 'sms_expire_save' && $method === 'POST') {
+        $admin = wp_require_admin(true);
+        $m = (int) (wp_body()['minutes'] ?? 15);
+        if ($m < 1 || $m > 180) {
+            wp_json(['ok' => false, 'error' => 'مدت انقضا باید بین ۱ تا ۱۸۰ دقیقه باشد.'], 400);
+        }
+        config_set('setting', 'sms_invoice_expire_min', (string) $m);
+        wp_send_report('تغییر مهلت انقضای فاکتور پیامکی', "⏱ مهلت جدید: <b>{$m} دقیقه</b>", 'otherreport', $admin);
+        wp_json(['ok' => true, 'sms_expire_min' => $m]);
+    }
+
+    if ($action === 'sms_regen_secret' && $method === 'POST') {
+        $admin = wp_require_admin(true);
+        $secret = bin2hex(random_bytes(16));
+        config_set('setting', 'sms_webhook_secret', $secret);
+        $url = 'https://' . wp_clean_domain() . '/api/sms_webhook.php?secret=' . urlencode($secret);
+        wp_send_report('تغییر کلید امنیتی وب‌هوک پیامک', "🔄 کلید جدید تولید شد. لینک قبلی غیرفعال گردید.", 'otherreport', $admin);
+        wp_json(['ok' => true, 'sms_url' => $url]);
+    }
+
     // ── SETTINGS, CHANNELS & DISCOUNTS ──
     if ($action === 'settings_get') {
         wp_require_admin(true);
@@ -524,9 +619,10 @@ try {
             'miniapp_title'          => (string) (config_get('setting', 'miniapp_title') ?? ''),
             'miniapp_subtitle'       => (string) (config_get('setting', 'miniapp_subtitle') ?? ''),
             'miniapp_color'          => (string) (config_get('setting', 'miniapp_color') ?? '#0ea5e9'),
-            'sms_invoice_expire_min' => (string) (config_get('setting', 'sms_invoice_expire_min') ?? '30'),
+            'sms_invoice_expire_min' => (string) (config_get('setting', 'sms_invoice_expire_min') ?? '15'),
         ];
-        $channels  = $pdo->query('SELECT id, link, remark, linkjoin FROM channels ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);
+        // channels table has NO id column (only link, remark, linkjoin)
+        $channels  = $pdo->query('SELECT link, remark, linkjoin FROM channels')->fetchAll(PDO::FETCH_ASSOC);
         $discounts = $pdo->query('SELECT id, codeDiscount, price, limitDiscount, usedDiscount FROM discountsell ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);
         wp_json(['ok' => true, 'settings' => $cfg, 'channels' => $channels, 'discounts' => $discounts]);
     }
@@ -559,10 +655,11 @@ try {
 
     if ($action === 'channel_delete' && $method === 'POST') {
         $admin = wp_require_admin(true);
-        $id = (int) (wp_body()['id'] ?? 0);
-        $pdo->prepare('DELETE FROM channels WHERE id = ?')->execute([$id]);
+        $link = trim((string) (wp_body()['link'] ?? ''));
+        if ($link === '') wp_json(['ok' => false, 'error' => 'شناسه کانال نامعتبر است.'], 400);
+        $pdo->prepare('DELETE FROM channels WHERE link = ?')->execute([$link]);
         clearSelectCache('channels');
-        wp_send_report('حذف کانال اجباری', "🗑 شناسه کانال: <code>{$id}</code>", 'otherreport', $admin);
+        wp_send_report('حذف کانال اجباری', "🗑 کانال: <code>" . htmlspecialchars($link, ENT_QUOTES, 'UTF-8') . "</code>", 'otherreport', $admin);
         wp_json(['ok' => true]);
     }
 
@@ -573,7 +670,7 @@ try {
         $price = (int) ($b['percent'] ?? 0);
         $limit = max(1, (int) ($b['limit'] ?? 10));
         if ($code === '' || $price <= 0) wp_json(['ok' => false, 'error' => 'کد و درصد تخفیف معتبر نیست.'], 400);
-        $pdo->prepare("INSERT INTO discountsell (codeDiscount, price, limitDiscount, usedDiscount, usefirst, useuser) VALUES (?,?,?,'0','0','all')")
+        $pdo->prepare("INSERT INTO discountsell (codeDiscount, usedDiscount, price, limitDiscount, agent, usefirst, useuser, code_panel, code_product, time, type) VALUES (?,'0',?,?,'all','0','all','all','all','0','all')")
             ->execute([$code, $price, $limit]);
         clearSelectCache('discountsell');
         wp_send_report('ساخت کد تخفیف', "🎟 کد: <code>" . htmlspecialchars($code, ENT_QUOTES, 'UTF-8') . "</code> ({$price}% — سقف {$limit})", 'otherreport', $admin);

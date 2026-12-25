@@ -129,7 +129,10 @@ function wp_rate_limit_clear(string $ip): void
 function wp_base_url(): string
 {
     global $domainhosts;
-    return 'https://' . rtrim((string) ($domainhosts ?? ($_SERVER['HTTP_HOST'] ?? '')), '/') . '/webpanel/';
+    $rawHost = rtrim((string) ($domainhosts ?? ($_SERVER['HTTP_HOST'] ?? '')), '/');
+    $cleanHost = preg_replace('#^https?://#i', '', $rawHost);
+    $cleanHost = explode('/', (string) $cleanHost)[0];
+    return 'https://' . $cleanHost . '/webpanel/';
 }
 
 function wp_admin_link(string $username): string
